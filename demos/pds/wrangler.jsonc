@@ -5,6 +5,12 @@
 	"main": "src/index.ts",
 	"compatibility_date": "2025-12-02",
 	"compatibility_flags": ["nodejs_compat"],
+	// Built React admin/account UI (apps/admin build output)
+	"assets": {
+		"directory": "../../packages/create-pds/templates/pds-worker/public",
+		"binding": "ASSETS",
+		"run_worker_first": true,
+	},
 	// Durable Object bindings
 	"durable_objects": {
 		"bindings": [

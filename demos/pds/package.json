@@ -14,7 +14,7 @@
 	},
 	"scripts": {
 		"dev": "vite dev",
-		"build": "vite build",
+		"build": "bun run --cwd ../../apps/admin build && vite build",
 		"deploy": "bun run --filter @demo/pds build && wrangler deploy",
 		"preview": "vite preview",
 		"pds": "pds",

@@ -4,7 +4,7 @@ export { TenantDirectoryDurableObject } from "./tenant-directory";
 export { SpaceDurableObject, SpaceIndexDurableObject } from "./spaces";
 export type { PDSEnv, DataLocation } from "./types";
 
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { env as _env } from "cloudflare:workers";
 import { Secp256k1Keypair } from "@atproto/crypto";
@@ -55,12 +55,6 @@ import {
 	verifyHandleDns,
 	isAdmin,
 } from "./tenant-admin";
-import {
-	ADMIN_DASHBOARD_HTML,
-	ADMIN_DASHBOARD_CSS,
-	ADMIN_DASHBOARD_JS,
-	ADMIN_DASHBOARD_HEADERS,
-} from "./admin-dashboard";
 import {
 	tenantDidForToken as lookupTenantDidForToken,
 	tokenDigest,
@@ -660,58 +654,6 @@ function jwtIdentity(token: string): string | null {
 		return null;
 	}
 }
-
-// Admin console (static shell + API overview). The shell and assets are
-// public but contain no secrets; all management APIs authenticate with
-// the admin token or tenant session.
-async function fetchAdminAsset(c: {
-	env: { ASSETS?: Fetcher };
-	req: { url: string };
-}): Promise<Response | null> {
-	if (!c.env.ASSETS) return null;
-	const url = new URL(c.req.url);
-	return c.env.ASSETS.fetch(new Request(url.toString(), { method: "GET" }));
-}
-
-async function serveAdminPage(c: {
-	env: { ASSETS?: Fetcher };
-	req: { url: string };
-}): Promise<Response | null> {
-	if (!c.env.ASSETS) return null;
-	const url = new URL(c.req.url);
-	const assetUrl = new URL("/admin/index.html", url.origin);
-	const res = await c.env.ASSETS.fetch(new Request(assetUrl.toString()));
-	return res.ok ? res : null;
-}
-
-app.get("/admin", async (c) => {
-	const asset = await serveAdminPage(c);
-	if (asset) return asset;
-	return c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS);
-});
-app.get("/admin/", async (c) => {
-	const asset = await serveAdminPage(c);
-	if (asset) return asset;
-	return c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS);
-});
-app.get("/admin/assets/style.css", async (c) => {
-	const asset = await fetchAdminAsset(c);
-	if (asset?.ok) return asset;
-	return c.body(ADMIN_DASHBOARD_CSS, 200, {
-		"Content-Type": "text/css; charset=utf-8",
-		"Cache-Control": "no-store",
-		"X-Content-Type-Options": "nosniff",
-	});
-});
-app.get("/admin/assets/app.js", async (c) => {
-	const asset = await fetchAdminAsset(c);
-	if (asset?.ok) return asset;
-	return c.body(ADMIN_DASHBOARD_JS, 200, {
-		"Content-Type": "text/javascript; charset=utf-8",
-		"Cache-Control": "no-store",
-		"X-Content-Type-Options": "nosniff",
-	});
-});
 
 app.get("/admin/overview", async (c) => {
 	const multiTenant = c.env.MULTI_TENANT === "true";
@@ -1821,6 +1763,27 @@ app.route("/", createParityRoutes() as unknown as Hono<{ Bindings: PDSEnv }>);
 // Proxy unhandled XRPC requests to services specified via atproto-proxy header
 // or fall back to Bluesky services for backward compatibility
 // Serve the built React admin and self-service account SPA when the ASSETS binding is configured.
+// Workers Assets may return application/octet-stream when files were uploaded
+// without content-type metadata, which makes browsers download the page
+// instead of rendering it. Force the type from the file extension.
+const ASSET_CONTENT_TYPES: Record<string, string> = {
+	html: "text/html; charset=utf-8",
+	js: "text/javascript; charset=utf-8",
+	mjs: "text/javascript; charset=utf-8",
+	css: "text/css; charset=utf-8",
+	json: "application/json; charset=utf-8",
+	svg: "image/svg+xml",
+	png: "image/png",
+	jpg: "image/jpeg",
+	webp: "image/webp",
+	ico: "image/x-icon",
+	woff2: "font/woff2",
+	map: "application/json; charset=utf-8",
+};
+function assetContentType(pathname: string): string | undefined {
+	const ext = pathname.split(".").pop()?.toLowerCase();
+	return ext ? ASSET_CONTENT_TYPES[ext] : undefined;
+}
 app.get("/admin/assets/*", async (c) => {
 	if (!c.env.ASSETS) return c.notFound();
 	const url = new URL(c.req.url);
@@ -1831,6 +1794,8 @@ app.get("/admin/assets/*", async (c) => {
 	);
 	if (!res.ok) return c.notFound();
 	const headers = new Headers(res.headers);
+	const contentType = assetContentType(url.pathname);
+	if (contentType) headers.set("Content-Type", contentType);
 	headers.set(
 		"Cache-Control",
 		url.pathname.startsWith("/admin/assets/")
@@ -1839,19 +1804,8 @@ app.get("/admin/assets/*", async (c) => {
 	);
 	return new Response(res.body, { status: res.status, headers });
 });
-const serveSpa = async (c: {
-	env: PDSEnv;
-	req: { url: string };
-	html: (
-		html: string,
-		status: number,
-		headers: Record<string, string>,
-	) => Response;
-	notFound: () => Response;
-}) => {
-	if (!c.env.ASSETS) {
-		return c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS);
-	}
+const serveSpa = async (c: Context<{ Bindings: PDSEnv }>) => {
+	if (!c.env.ASSETS) return c.notFound();
 	const url = new URL(c.req.url);
 	const res = await c.env.ASSETS.fetch(
 		new Request(new URL("/admin/index.html", url.origin).toString(), {
@@ -1860,9 +1814,12 @@ const serveSpa = async (c: {
 	);
 	if (!res.ok) return c.notFound();
 	const headers = new Headers(res.headers);
+	headers.set("Content-Type", "text/html; charset=utf-8");
 	headers.set("Cache-Control", "no-store");
 	return new Response(res.body, { status: res.status, headers });
 };
+app.get("/admin", (c) => serveSpa(c));
+app.get("/admin/", (c) => serveSpa(c));
 app.get("/admin/*", (c) => serveSpa(c));
 app.get("/account", (c) => serveSpa(c));
 app.get("/account/*", (c) => serveSpa(c));
