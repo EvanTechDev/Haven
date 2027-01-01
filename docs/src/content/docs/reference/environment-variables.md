@@ -152,3 +152,17 @@ bunx wrangler secret list
 ```
 
 To replace a secret without seeing the previous value, `wrangler secret put` over the top.
+
+### Email delivery (Resend) and account flows
+
+Set `RESEND_API_KEY` (or `EMAIL_API_KEY`) as a secret and `EMAIL_FROM` as a verified sender address to enable branded HTML emails for password reset, email confirmation/update, account deletion and admin messages. Without a key, tokens are still generated and stored but no email is delivered. Set `APP_URL` to the public base URL used in email links.
+
+| Variable                           | Kind   | Purpose                                                                                                        |
+| ---------------------------------- | ------ | -------------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY` / `EMAIL_API_KEY` | secret | Resend API key for transactional email delivery.                                                               |
+| `EMAIL_FROM`                       | var    | Verified sender, defaults to `noreply@<PDS_HOSTNAME>`.                                                         |
+| `APP_URL`                          | var    | Public base URL for links in emails (defaults to `https://<PDS_HOSTNAME>`).                                    |
+| `PDS_ADMIN_PASSWORD`               | secret | Password for official `Basic admin:<password>` admin API authentication (in addition to Bearer `ADMIN_TOKEN`). |
+| `PRIVACY_POLICY_URL`               | var    | Optional privacy policy link returned by `describeServer`.                                                     |
+| `TERMS_OF_SERVICE_URL`             | var    | Optional terms link returned by `describeServer`.                                                              |
+| `CONTACT_EMAIL`                    | var    | Optional contact email returned by `describeServer`.                                                           |

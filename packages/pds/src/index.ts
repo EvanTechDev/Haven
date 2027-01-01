@@ -703,6 +703,13 @@ app.get("/admin/overview", async (c) => {
 	let accounts: number | undefined;
 	let enabledAccounts: number | undefined;
 	let status = "ok";
+	let storage: Awaited<
+		ReturnType<Awaited<ReturnType<typeof getAccountDO>>["getSystemStats"]>
+	> | null = null;
+	let firehose: {
+		latestSeq: number | null;
+		subscribers: number;
+	} | null = null;
 	if (multiTenant && c.env.TENANTS) {
 		try {
 			const directory = c.env.TENANTS.get(
@@ -716,11 +723,65 @@ app.get("/admin/overview", async (c) => {
 		}
 	} else if (!multiTenant) {
 		try {
-			await getAccountDO(c.env).healthCheck();
+			const accountDO = getAccountDO(c.env);
+			await accountDO.healthCheck();
+			storage = await accountDO.getSystemStats().catch(() => null);
+			const fs = await accountDO.getFirehoseStatus().catch(() => null);
+			if (fs) {
+				firehose = {
+					latestSeq: fs.latestSeq,
+					subscribers: fs.subscribers.length,
+				};
+			}
 		} catch {
 			status = "unhealthy";
 		}
 	}
+
+	let r2: { objects: number; bytes: number; truncated: boolean } | null = null;
+	if (c.env.BLOBS) {
+		try {
+			let cursor: string | undefined;
+			let objects = 0;
+			let bytes = 0;
+			let truncated = false;
+			// Bound the scan so a huge bucket cannot stall the overview.
+			for (let page = 0; page < 10; page++) {
+				const listed = await c.env.BLOBS.list({ limit: 1000, cursor });
+				for (const object of listed.objects) {
+					objects++;
+					bytes += object.size;
+				}
+				if (!listed.truncated) break;
+				if (page === 9) {
+					truncated = true;
+					break;
+				}
+				cursor = listed.cursor;
+			}
+			r2 = { objects, bytes, truncated };
+		} catch {
+			r2 = { objects: 0, bytes: 0, truncated: false };
+		}
+	}
+
+	let spacesStats: Record<string, unknown> | null = null;
+	if (!multiTenant && c.env.SPACES_INDEX) {
+		try {
+			const indexDO = c.env.SPACES_INDEX.get(
+				c.env.SPACES_INDEX.idFromName("spaces"),
+			);
+			spacesStats = (await indexDO.rpcStats()) as unknown as Record<
+				string,
+				unknown
+			>;
+		} catch {
+			spacesStats = null;
+		}
+	}
+
+	const emailConfigured = Boolean(c.env.RESEND_API_KEY || c.env.EMAIL_API_KEY);
+
 	return c.json(
 		{
 			status,
@@ -728,6 +789,20 @@ app.get("/admin/overview", async (c) => {
 			multiTenant,
 			spacesEnabled: isSpacesEnabled(c.env),
 			spacesConfigured: Boolean(c.env.SPACES && c.env.SPACES_INDEX),
+			spaces: {
+				enabled: isSpacesEnabled(c.env),
+				configured: Boolean(c.env.SPACES && c.env.SPACES_INDEX),
+				encryptionConfigured: Boolean(c.env.SPACES_KEM_KEY),
+				...(spacesStats ?? {}),
+			},
+			email: {
+				configured: emailConfigured,
+				provider: emailConfigured ? "resend" : null,
+				from: c.env.EMAIL_FROM ?? `noreply@${c.env.PDS_HOSTNAME}`,
+			},
+			r2,
+			storage,
+			firehose,
 			bindings,
 			...(accounts !== undefined ? { accounts, enabledAccounts } : {}),
 		},
@@ -1347,15 +1422,13 @@ app.post("/xrpc/gg.mk.experimental.adminResetTotp", requireAuth, async (c) => {
 	await accountDO.account().clearTotp();
 	return c.json({ enabled: false });
 });
-app.post(
-	"/xrpc/com.atproto.server.requestEmailUpdate",
-	requireAuth,
-	server.requestEmailUpdate,
+app.post("/xrpc/com.atproto.server.requestEmailUpdate", requireAuth, (c) =>
+	server.requestEmailUpdate(c, getAccountDO(c.env)),
 );
 app.post(
 	"/xrpc/com.atproto.server.requestEmailConfirmation",
 	requireAuth,
-	server.requestEmailConfirmation,
+	(c) => server.requestEmailConfirmation(c, getAccountDO(c.env)),
 );
 app.post("/xrpc/com.atproto.server.updateEmail", requireAuth, (c) =>
 	server.updateEmail(c, getAccountDO(c.env)),

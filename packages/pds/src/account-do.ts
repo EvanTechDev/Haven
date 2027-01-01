@@ -493,6 +493,51 @@ export class AccountDurableObject extends DurableObject<PDSEnv> {
 	}
 
 	/**
+	 * Storage and record counts for the admin dashboard. Everything here is
+	 * metadata; no record contents, secrets or session tokens are returned.
+	 */
+	async getSystemStats(): Promise<{
+		databaseSize: number;
+		counts: Record<string, number>;
+	}> {
+		const sql = this.ctx.storage.sql;
+		const raw = sql as unknown as {
+			databaseSize?: number;
+			database_size?: number;
+		};
+		const databaseSize = raw.databaseSize ?? raw.database_size ?? 0;
+		const tables = [
+			"record",
+			"block",
+			"blob",
+			"firehose_events",
+			"sessions",
+			"app_passwords",
+			"passkeys",
+			"preferences",
+			"space",
+			"space_record",
+		];
+		const counts: Record<string, number> = {};
+		for (const table of tables) {
+			try {
+				const exists = sql
+					.exec(
+						"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+						table,
+					)
+					.toArray();
+				if (exists.length === 0) continue;
+				const row = sql.exec(`SELECT COUNT(*) AS n FROM ${table}`).toArray()[0];
+				counts[table] = Number(row?.n ?? 0);
+			} catch {
+				// A table may not exist on older DO schema versions; skip it.
+			}
+		}
+		return { databaseSize, counts };
+	}
+
+	/**
 	 * RPC method: Firehose status - returns subscriber count and latest sequence
 	 */
 	async getFirehoseStatus(): Promise<{

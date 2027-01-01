@@ -34,6 +34,12 @@ import { blobQuotaBytes, blobUploadLimitBytes } from "../http-body";
 import { handleDomains } from "../handle-policy";
 import { isDid, isNsid } from "@atcute/lexicons/syntax";
 import { isSpacesEnabled } from "../features.js";
+import {
+	emailProviderConfigured,
+	generateEmailToken,
+	hashEmailToken,
+	sendBrandedEmail,
+} from "../email.js";
 
 /**
  * Generate an AT Protocol app password in the format xxxx-xxxx-xxxx-xxxx.
@@ -772,12 +778,54 @@ export async function deactivateAccount(
  */
 export async function requestEmailUpdate(
 	c: Context<AuthedAppEnv>,
+	accountDO: DurableObjectStub<AccountDurableObject>,
 ): Promise<Response> {
 	const scopeError = requireAccountScope(c, "email", "manage", {
 		allowAppPassword: true,
 	});
 	if (scopeError) return scopeError;
-	return c.json({ tokenRequired: false });
+	if (!emailProviderConfigured(c.env)) {
+		return c.json({ tokenRequired: false });
+	}
+	const body = await c.req
+		.json<{ email?: unknown }>()
+		.catch(() => ({}) as { email?: unknown });
+	const requested =
+		typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+	const current = (await accountDO.account().getEmail()) ?? c.env.EMAIL ?? null;
+	const email = requested || current?.trim().toLowerCase() || "";
+	if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+		return c.json(
+			{
+				error: "InvalidRequest",
+				message: "A valid email address is required",
+			},
+			400,
+		);
+	}
+	const token = generateEmailToken();
+	await accountDO
+		.account()
+		.putEmailToken(
+			await hashEmailToken(token),
+			"confirm_email",
+			c.env.DID,
+			email,
+			Date.now() + 30 * 60 * 1000,
+		);
+	const appUrl = c.env.APP_URL ?? `https://${c.env.PDS_HOSTNAME}`;
+	const link = `${appUrl}/account/confirm-email?email=${encodeURIComponent(email)}&token=${encodeURIComponent(token)}`;
+	await sendBrandedEmail(
+		c.env,
+		email,
+		"Confirm your email address",
+		`Use this link or code to confirm ${email} for your Cirrus account.\n\n${link}\n\nCode: ${token}\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this email.`,
+		{
+			kicker: "Email verification",
+			cta: { label: "Confirm email", url: link },
+		},
+	);
+	return c.json({ tokenRequired: true });
 }
 
 /**
@@ -786,11 +834,42 @@ export async function requestEmailUpdate(
  */
 export async function requestEmailConfirmation(
 	c: Context<AuthedAppEnv>,
+	accountDO: DurableObjectStub<AccountDurableObject>,
 ): Promise<Response> {
 	const scopeError = requireAccountScope(c, "email", "manage", {
 		allowAppPassword: true,
 	});
 	if (scopeError) return scopeError;
+	if (!emailProviderConfigured(c.env)) return c.json({});
+	const email = (await accountDO.account().getEmail()) ?? c.env.EMAIL ?? null;
+	if (!email) {
+		return c.json(
+			{ error: "InvalidRequest", message: "Account has no email address" },
+			400,
+		);
+	}
+	const token = generateEmailToken();
+	await accountDO
+		.account()
+		.putEmailToken(
+			await hashEmailToken(token),
+			"confirm_email",
+			c.env.DID,
+			email.toLowerCase(),
+			Date.now() + 30 * 60 * 1000,
+		);
+	const appUrl = c.env.APP_URL ?? `https://${c.env.PDS_HOSTNAME}`;
+	const link = `${appUrl}/account/confirm-email?email=${encodeURIComponent(email)}&token=${encodeURIComponent(token)}`;
+	await sendBrandedEmail(
+		c.env,
+		email,
+		"Confirm your email address",
+		`Confirm ${email} for your Cirrus account with this link or code.\n\n${link}\n\nCode: ${token}\n\nThis link expires in 30 minutes.`,
+		{
+			kicker: "Email verification",
+			cta: { label: "Confirm email", url: link },
+		},
+	);
 	return c.json({});
 }
 
@@ -806,8 +885,8 @@ export async function updateEmail(
 	});
 	if (scopeError) return scopeError;
 	const body = await c.req
-		.json<{ email?: unknown }>()
-		.catch(() => ({}) as { email?: unknown });
+		.json<{ email?: unknown; token?: unknown }>()
+		.catch(() => ({}) as { email?: unknown; token?: unknown });
 
 	if (
 		typeof body.email !== "string" ||
@@ -823,6 +902,34 @@ export async function updateEmail(
 	}
 
 	const email = body.email.toLowerCase();
+	if (emailProviderConfigured(c.env) || typeof body.token === "string") {
+		if (typeof body.token !== "string" || body.token.length === 0) {
+			return c.json(
+				{
+					error: "InvalidRequest",
+					message: "Email confirmation token is required",
+				},
+				400,
+			);
+		}
+		const consumed = await accountDO
+			.account()
+			.consumeEmailToken(await hashEmailToken(body.token), "confirm_email");
+		if (
+			!consumed ||
+			consumed.did !== c.env.DID ||
+			consumed.email.toLowerCase() !== email
+		) {
+			return c.json(
+				{
+					error: "InvalidToken",
+					message: "Email confirmation token is invalid or expired",
+				},
+				400,
+			);
+		}
+		await accountDO.account().setAccountSettings({ emailConfirmed: true });
+	}
 	await accountDO.account().setEmail(email);
 	if (c.env.MULTI_TENANT === "true" && c.env.TENANTS) {
 		// Keep the directory login-by-email index in sync.

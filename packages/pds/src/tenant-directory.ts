@@ -419,6 +419,65 @@ export class TenantDirectoryDurableObject extends DurableObject<PDSEnv> {
 		});
 	}
 
+	/**
+	 * Consume an official-protocol invite code and create the account in one
+	 * transaction, so a PLC submission failure never burns a single-use code.
+	 */
+	async consumeInviteCodeAndPutAccount(
+		code: string,
+		did: string,
+		handle: string,
+		sealedConfig: string,
+		email?: string | null,
+		enabled = true,
+	): Promise<"created" | "invite-invalid" | "handle-taken"> {
+		this.initSchema();
+		this.ensureParityTables();
+		return this.ctx.storage.transactionSync(() => {
+			const sql = this.ctx.storage.sql;
+			const owner = sql
+				.exec(
+					"SELECT did FROM tenant_accounts WHERE handle = ?",
+					handle.toLowerCase(),
+				)
+				.toArray()[0];
+			if (owner && owner.did !== did) return "handle-taken";
+			const invite = sql
+				.exec(
+					"SELECT use_count, uses, disabled FROM tenant_invite_codes WHERE code = ?",
+					code,
+				)
+				.toArray()[0];
+			if (
+				!invite ||
+				(invite.disabled as number) !== 0 ||
+				(invite.uses as number) >= (invite.use_count as number)
+			) {
+				return "invite-invalid";
+			}
+			sql.exec(
+				"UPDATE tenant_invite_codes SET uses = uses + 1 WHERE code = ?",
+				code,
+			);
+			sql.exec(
+				`INSERT INTO tenant_accounts (did, handle, config, enabled, email)
+				 VALUES (?, ?, ?, ?, ?)
+				 ON CONFLICT(did) DO UPDATE SET
+					handle = excluded.handle,
+					config = excluded.config,
+					enabled = excluded.enabled,
+					email = COALESCE(excluded.email, tenant_accounts.email)`,
+				did,
+				handle.toLowerCase(),
+				sealedConfig,
+				enabled ? 1 : 0,
+				email?.toLowerCase() ?? null,
+			);
+			sql.exec("DELETE FROM tenant_tombstones WHERE did = ?", did);
+			return "created";
+		});
+	}
+
 	/** Replace only the sealed config (password reset, key rotation). */
 	async putAccountConfig(did: string, sealedConfig: string): Promise<void> {
 		this.initSchema();

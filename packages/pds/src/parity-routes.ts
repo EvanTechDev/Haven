@@ -21,6 +21,7 @@ import {
 	updateTenantConfig,
 	validTenantPassword,
 } from "./tenant-admin";
+import { sendBrandedEmail, type BrandedEmailOptions } from "./email";
 
 type AppContext = Context<{
 	Bindings: PDSEnv;
@@ -231,36 +232,9 @@ async function sendEmail(
 	to: string,
 	subject: string,
 	text: string,
+	options?: BrandedEmailOptions,
 ): Promise<boolean> {
-	const apiKey = env.RESEND_API_KEY ?? env.EMAIL_API_KEY;
-	const from = env.EMAIL_FROM ?? `noreply@${env.PDS_HOSTNAME}`;
-	if (!apiKey) {
-		console.warn(
-			`[email] provider not configured; skipped "${subject}" to ${to.replace(/^(.).*(@.*)$/, "$1***$2")}`,
-		);
-		return false;
-	}
-	try {
-		const res = await fetch("https://api.resend.com/emails", {
-			method: "POST",
-			headers: {
-				Authorization: `Bearer ${apiKey}`,
-				"Content-Type": "application/json",
-			},
-			body: JSON.stringify({ from, to: [to], subject, text }),
-		});
-		if (!res.ok) {
-			console.error(`[email] provider returned ${res.status} for "${subject}"`);
-			return false;
-		}
-		return true;
-	} catch (err) {
-		console.error(
-			`[email] delivery failed for "${subject}":`,
-			err instanceof Error ? err.message : "unknown error",
-		);
-		return false;
-	}
+	return sendBrandedEmail(env, to, subject, text, options);
 }
 
 function appUrl(env: PDSEnv): string {
@@ -1239,5 +1213,178 @@ export function createParityRoutes(): Hono<{
 		});
 	});
 
+	const accountPage = (title: string, body: string, status = 200): Response =>
+		new Response(
+			`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} · Cirrus</title>
+<style>
+:root { color-scheme: light dark; --bg:#f4f5f7; --card:#fff; --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --accent:#111827; --accent-ink:#fff; --danger:#b91c1c; --ok:#047857; }
+@media (prefers-color-scheme: dark) { :root { --bg:#09090b; --card:#18181b; --ink:#fafafa; --muted:#a1a1aa; --line:#27272a; --accent:#fafafa; --accent-ink:#09090b; } }
+* { box-sizing:border-box; }
+body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background:radial-gradient(900px 500px at 50% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent), var(--bg); color:var(--ink); }
+.card { width:100%; max-width:440px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:32px; box-shadow:0 20px 50px -24px rgb(0 0 0 / 35%); }
+.brand { display:flex; align-items:center; gap:10px; font-weight:700; letter-spacing:-0.02em; margin-bottom:22px; }
+.brand span { display:grid; place-items:center; width:34px; height:34px; border-radius:10px; background:var(--accent); color:var(--accent-ink); font-size:18px; }
+h1 { font-size:22px; margin:0 0 8px; letter-spacing:-0.02em; }
+p { color:var(--muted); line-height:1.55; margin:0 0 20px; font-size:14px; }
+label { display:block; font-size:13px; font-weight:600; margin:14px 0 6px; }
+input { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:9px; background:transparent; color:inherit; font-size:14px; }
+input:focus { outline:2px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset:1px; border-color:var(--accent); }
+button { width:100%; margin-top:18px; padding:11px 14px; border:0; border-radius:9px; background:var(--accent); color:var(--accent-ink); font-weight:650; font-size:14px; cursor:pointer; }
+button:hover { opacity:.9; }
+.notice { padding:12px 14px; border-radius:10px; font-size:13px; line-height:1.5; margin-bottom:18px; }
+.notice.error { background:color-mix(in srgb, var(--danger) 12%, transparent); color:var(--danger); }
+.notice.ok { background:color-mix(in srgb, var(--ok) 12%, transparent); color:var(--ok); }
+.foot { margin-top:20px; padding-top:16px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); text-align:center; }
+</style>
+</head>
+<body><main class="card"><div class="brand"><span>☁️</span> Cirrus</div>${body}<div class="foot">Secure account recovery · Cirrus PDS</div></main></body>
+</html>`,
+			{
+				status,
+				headers: {
+					"Content-Type": "text/html; charset=UTF-8",
+					"Cache-Control": "no-store",
+					"Content-Security-Policy":
+						"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+					"X-Content-Type-Options": "nosniff",
+					"Referrer-Policy": "no-referrer",
+				},
+			},
+		);
+
+	app.get("/account/reset-password", async (c) => {
+		const token = c.req.query("token") ?? "";
+		if (!token) {
+			return accountPage(
+				"Reset password",
+				`<h1>Reset password</h1><p>This link is missing its reset token. Request a new password reset email from your client.</p>`,
+				400,
+			);
+		}
+		return accountPage(
+			"Reset password",
+			`<h1>Choose a new password</h1><p>Use at least 12 characters. Resetting your password signs out every session.</p>
+<form method="post" action="/account/reset-password">
+<input type="hidden" name="token" value="${escapePageHtml(token)}">
+<label for="password">New password</label>
+<input id="password" name="password" type="password" minlength="12" autocomplete="new-password" required>
+<label for="confirm">Confirm new password</label>
+<input id="confirm" name="confirm" type="password" minlength="12" autocomplete="new-password" required>
+<button type="submit">Reset password</button>
+</form>`,
+		);
+	});
+
+	app.post("/account/reset-password", async (c) => {
+		const form = await c.req.formData().catch(() => null);
+		const token = form?.get("token");
+		const password = form?.get("password");
+		const confirm = form?.get("confirm");
+		if (
+			typeof token !== "string" ||
+			typeof password !== "string" ||
+			password !== confirm ||
+			!validTenantPassword(password)
+		) {
+			return accountPage(
+				"Reset password",
+				`<h1>Could not reset password</h1><div class="notice error">The passwords must match and be at least 12 characters.</div><p><a href="/account/reset-password?token=${encodeURIComponent(typeof token === "string" ? token : "")}">Try again</a></p>`,
+				400,
+			);
+		}
+		const consumed = await findAccountByToken(c.env, token, "reset_password");
+		if (!consumed) {
+			return accountPage(
+				"Reset password",
+				`<h1>Link expired</h1><div class="notice error">This reset link is invalid, expired, or already used.</div><p>Request a new reset email from your client.</p>`,
+				400,
+			);
+		}
+		const passwordHash = await bcryptHash(password, 10);
+		await consumed.stub.account().setPasswordHash(passwordHash);
+		await consumed.stub.account().revokeAllSessions();
+		if (consumed.account.tenant) {
+			await updateTenantConfig(
+				c.env,
+				consumed.account.tenant.did,
+				consumed.account.tenant.handle,
+				{ ...consumed.account.tenant.config, passwordHash },
+				true,
+			);
+		}
+		return accountPage(
+			"Password reset",
+			`<h1>Password updated</h1><div class="notice ok">Your password has been reset and all previous sessions were signed out.</div><p>You can close this page and sign in again.</p>`,
+		);
+	});
+
+	app.get("/account/confirm-email", async (c) => {
+		const token = c.req.query("token") ?? "";
+		const email = c.req.query("email") ?? "";
+		if (!token || !email) {
+			return accountPage(
+				"Confirm email",
+				`<h1>Confirm your email</h1><div class="notice error">This link is missing its email or token.</div>`,
+				400,
+			);
+		}
+		return accountPage(
+			"Confirm email",
+			`<h1>Confirm your email</h1><p>Confirm <strong>${escapePageHtml(email)}</strong> for your Cirrus account.</p>
+<form method="post" action="/account/confirm-email">
+<input type="hidden" name="token" value="${escapePageHtml(token)}">
+<input type="hidden" name="email" value="${escapePageHtml(email)}">
+<button type="submit">Confirm email address</button>
+</form>`,
+		);
+	});
+
+	app.post("/account/confirm-email", async (c) => {
+		const form = await c.req.formData().catch(() => null);
+		const token = form?.get("token");
+		const email = form?.get("email");
+		if (typeof token !== "string" || typeof email !== "string") {
+			return accountPage(
+				"Confirm email",
+				`<h1>Could not confirm email</h1><div class="notice error">Missing confirmation token or email.</div>`,
+				400,
+			);
+		}
+		const target = email.trim().toLowerCase();
+		const consumed = await findAccountByToken(c.env, token, "confirm_email");
+		if (!consumed || consumed.email.toLowerCase() !== target || !target) {
+			return accountPage(
+				"Confirm email",
+				`<h1>Link expired</h1><div class="notice error">This confirmation link is invalid, expired, or does not match that address.</div>`,
+				400,
+			);
+		}
+		await consumed.stub.account().setEmail(target);
+		await consumed.stub.account().setAccountSettings({ emailConfirmed: true });
+		if (c.env.MULTI_TENANT === "true" && c.env.TENANTS) {
+			await c.env.TENANTS.get(c.env.TENANTS.idFromName("directory"))
+				.setAccountEmail(consumed.did, target)
+				.catch(() => {});
+		}
+		return accountPage(
+			"Email confirmed",
+			`<h1>Email confirmed</h1><div class="notice ok">${escapePageHtml(target)} is now confirmed on your account.</div><p>You can close this page.</p>`,
+		);
+	});
+
 	return app;
+}
+
+function escapePageHtml(value: unknown): string {
+	return String(value)
+		.replaceAll("&", "&amp;")
+		.replaceAll("<", "&lt;")
+		.replaceAll(">", "&gt;")
+		.replaceAll('"', "&quot;")
+		.replaceAll("'", "&#39;");
 }

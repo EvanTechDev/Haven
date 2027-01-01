@@ -116,7 +116,27 @@ export async function createTenantAccount(
 	const tenants = directory(env);
 	const inviteHash = await tokenDigest(input.invite);
 	const invite = await tenants.getInvite(inviteHash);
-	if (!invite || invite.used || invite.expiresAt <= Date.now()) {
+	let officialInviteCode = false;
+	if (!invite) {
+		// Fall back to official-protocol invite codes created through
+		// com.atproto.admin.createInviteCode(s).
+		const codes = await tenants.listInviteCodeRecords();
+		officialInviteCode = codes.some(
+			(record) =>
+				record.code === input.invite &&
+				!record.disabled &&
+				record.uses < record.useCount,
+		);
+		if (!officialInviteCode) {
+			return {
+				ok: false,
+				status: 403,
+				error: "InvalidInviteCode",
+				message: "Invite code is invalid or expired",
+			};
+		}
+	}
+	if (invite && (invite.used || invite.expiresAt <= Date.now())) {
 		return {
 			ok: false,
 			status: 403,
@@ -124,7 +144,7 @@ export async function createTenantAccount(
 			message: "Invite code is invalid or expired",
 		};
 	}
-	if (invite.did) {
+	if (invite?.did) {
 		return {
 			ok: false,
 			status: 400,
@@ -178,18 +198,28 @@ export async function createTenantAccount(
 		enabled: true,
 		...kem,
 	};
-	const created = await tenants.consumeInviteAndPutAccount(
-		inviteHash,
+	const sealedAccount = await sealTenantData(
+		env.ACCOUNT_ENCRYPTION_KEY,
+		JSON.stringify(account),
 		account.did,
-		account.handle,
-		await sealTenantData(
-			env.ACCOUNT_ENCRYPTION_KEY,
-			JSON.stringify(account),
-			account.did,
-		),
-		input.email ?? null,
-		false,
 	);
+	const created = officialInviteCode
+		? await tenants.consumeInviteCodeAndPutAccount(
+				input.invite,
+				account.did,
+				account.handle,
+				sealedAccount,
+				input.email ?? null,
+				false,
+			)
+		: await tenants.consumeInviteAndPutAccount(
+				inviteHash,
+				account.did,
+				account.handle,
+				sealedAccount,
+				input.email ?? null,
+				false,
+			);
 	if (created !== "created") {
 		return created === "handle-taken"
 			? {

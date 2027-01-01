@@ -1,16 +1,15 @@
 /**
- * Built-in operator console served at /admin.
+ * Static admin console served by the PDS Worker at /admin.
  *
- * The page is static HTML/CSS/JS with a strict CSP and no inline scripts.
- * The admin token is held only in sessionStorage and sent as a Bearer
- * header; no cookies are used, so CSRF is not possible. One-time secrets
- * returned by the API are rendered only in memory and never persisted.
+ * The shell is intentionally dependency-free: no inline scripts or styles,
+ * no third-party CDN assets, and strict CSP. The token is kept only in
+ * sessionStorage and sent as a Bearer token to the existing admin APIs.
  */
 
 export const ADMIN_DASHBOARD_CSP = [
 	"default-src 'none'",
-	"style-src 'self'",
 	"script-src 'self'",
+	"style-src 'self'",
 	"connect-src 'self'",
 	"img-src 'self' data:",
 	"font-src 'self'",
@@ -29,654 +28,1043 @@ export const ADMIN_DASHBOARD_HEADERS: Record<string, string> = {
 export const ADMIN_DASHBOARD_HTML = `<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cirrus Admin</title>
-<link rel="stylesheet" href="/admin/assets/style.css">
-<script src="/admin/assets/app.js" defer></script>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="color-scheme" content="light dark">
+	<title>Cirrus Admin</title>
+	<link rel="stylesheet" href="/admin/assets/style.css">
+	<script type="module" src="/admin/assets/app.js"></script>
 </head>
 <body>
-<header class="topbar">
-	<div>
-		<h1>Cirrus Admin</h1>
-		<p class="subtitle" id="mode-label">Loading…</p>
+	<div class="app-shell">
+		<aside class="sidebar" aria-label="Admin navigation">
+			<div class="brand">
+				<span class="brand-mark" aria-hidden="true">☁</span>
+				<div>
+					<div class="brand-title">Cirrus</div>
+					<div class="brand-subtitle">PDS Control Plane</div>
+				</div>
+			</div>
+			<nav class="nav" id="sidebar-nav">
+				<button class="nav-item is-active" data-view="dashboard" type="button">
+					<span class="nav-dot"></span> Overview
+				</button>
+				<button class="nav-item" data-view="accounts" data-admin-only type="button">
+					<span class="nav-dot"></span> Accounts
+				</button>
+				<button class="nav-item" data-view="invites" data-admin-only type="button">
+					<span class="nav-dot"></span> Invites
+				</button>
+				<button class="nav-item" data-view="onboarding" data-admin-only type="button">
+					<span class="nav-dot"></span> Onboarding
+				</button>
+				<button class="nav-item" data-view="operations" data-admin-only type="button">
+					<span class="nav-dot"></span> Operations
+				</button>
+			</nav>
+			<div class="sidebar-footer">
+				<div class="mode-pill" id="mode-pill">Checking mode…</div>
+				<button class="btn btn-ghost btn-full" id="lock-button" type="button" hidden>Lock console</button>
+			</div>
+		</aside>
+
+		<main class="main">
+			<header class="topbar">
+				<div>
+					<div class="eyebrow" id="page-eyebrow">System</div>
+					<h1 id="page-title">Overview</h1>
+				</div>
+				<div class="topbar-actions">
+					<span class="updated-at" id="updated-at"></span>
+					<button class="btn btn-secondary" id="refresh-button" type="button">Refresh</button>
+				</div>
+			</header>
+
+			<section class="panel" id="unlock-panel">
+				<div class="unlock-card">
+					<div class="unlock-icon" aria-hidden="true">🔐</div>
+					<div>
+						<h2>Unlock admin console</h2>
+						<p class="muted">Enter the operator admin token. It stays in this browser tab only (sessionStorage) and is sent as a Bearer token to the admin API.</p>
+					</div>
+					<form id="unlock-form" class="unlock-form" autocomplete="off">
+						<label class="field-label" for="admin-token">Admin token</label>
+						<div class="unlock-row">
+							<input class="input" id="admin-token" name="token" type="password" placeholder="Paste admin token" required>
+							<button class="btn btn-primary" type="submit">Unlock</button>
+						</div>
+						<p class="form-error" id="unlock-error" role="alert"></p>
+					</form>
+				</div>
+			</section>
+
+			<div id="workspace" hidden>
+				<section class="view" id="view-dashboard" data-view-panel="dashboard">
+					<div class="hero-strip">
+						<div>
+							<div class="hero-label">Live status</div>
+							<div class="hero-value" id="hero-status">Loading…</div>
+							<div class="hero-meta" id="hero-meta"></div>
+						</div>
+						<div class="hero-badges" id="hero-badges"></div>
+					</div>
+
+					<div class="metrics-grid" id="metrics-grid"></div>
+
+					<div class="two-col">
+						<div class="card">
+							<div class="card-head">
+								<div>
+									<h2>Storage breakdown</h2>
+									<p class="muted">Durable Object database and R2 blob usage.</p>
+								</div>
+							</div>
+							<div id="storage-bars" class="stack"></div>
+						</div>
+						<div class="card">
+							<div class="card-head">
+								<div>
+									<h2>Bindings & services</h2>
+									<p class="muted">Active Cloudflare resources and integrations.</p>
+								</div>
+							</div>
+							<div id="bindings-list" class="chip-list"></div>
+						</div>
+					</div>
+				</section>
+
+				<section class="view" id="view-accounts" data-view-panel="accounts" hidden>
+					<div class="card">
+						<div class="card-head">
+							<div>
+								<h2>Accounts</h2>
+								<p class="muted">Manage hosted accounts, verification, credentials and takedown state.</p>
+							</div>
+							<div class="toolbar">
+								<input class="input input-sm" id="account-search" type="search" placeholder="Filter DID or handle…">
+								<button class="btn btn-secondary btn-sm" id="accounts-refresh" type="button">Reload</button>
+							</div>
+						</div>
+						<div class="table-wrap">
+							<table class="table">
+								<thead>
+									<tr>
+										<th>Account</th>
+										<th>Status</th>
+										<th>Email</th>
+										<th class="align-right">Actions</th>
+									</tr>
+								</thead>
+								<tbody id="accounts-body"></tbody>
+							</table>
+						</div>
+						<p class="empty-state" id="accounts-empty" hidden>No accounts match this filter.</p>
+					</div>
+				</section>
+
+				<section class="view" id="view-invites" data-view-panel="invites" hidden>
+					<div class="two-col">
+						<div class="card">
+							<div class="card-head">
+								<div>
+									<h2>Invite codes</h2>
+									<p class="muted">Issue official com.atproto.server invite codes with usage limits.</p>
+								</div>
+							</div>
+							<form id="invite-code-form" class="form-grid" autocomplete="off">
+								<label class="field-label" for="invite-use-count">Uses per code</label>
+								<input class="input" id="invite-use-count" type="number" min="1" max="1000" value="1" required>
+								<label class="field-label" for="invite-code-count">Number of codes</label>
+								<input class="input" id="invite-code-count" type="number" min="1" max="100" value="1" required>
+								<label class="field-label" for="invite-for-account">For account DID (optional)</label>
+								<input class="input" id="invite-for-account" type="text" placeholder="did:plc:…">
+								<button class="btn btn-primary" type="submit">Generate invite codes</button>
+							</form>
+						</div>
+						<div class="card">
+							<div class="card-head">
+								<div>
+									<h2>Directory invite link</h2>
+									<p class="muted">Short-lived single-use invite used by the DNS-verification onboarding flow.</p>
+								</div>
+							</div>
+							<form id="invite-form" class="form-grid" autocomplete="off">
+								<label class="field-label" for="invite-expiry">Expires in days</label>
+								<input class="input" id="invite-expiry" type="number" min="1" max="30" value="7">
+								<label class="field-label" for="invite-did">Restrict to DID (optional)</label>
+								<input class="input" id="invite-did" type="text" placeholder="did:plc:…">
+								<button class="btn btn-primary" type="submit">Create invite</button>
+							</form>
+						</div>
+					</div>
+				</section>
+
+				<section class="view" id="view-onboarding" data-view-panel="onboarding" hidden>
+					<div class="cards-grid">
+						<div class="card">
+							<div class="card-head">
+								<div>
+									<h2>Create invited account</h2>
+									<p class="muted">did:plc account, activated after handle DNS verification.</p>
+								</div>
+							</div>
+							<form id="create-account-form" class="form-grid" autocomplete="off">
+								<label class="field-label" for="create-invite">Invite token</label>
+								<input class="input" id="create-invite" type="text" required>
+								<label class="field-label" for="create-handle">Handle</label>
+								<input class="input" id="create-handle" type="text" placeholder="alice.example.com" required>
+								<label class="field-label" for="create-password">Temporary password (min 12 chars)</label>
+								<input class="input" id="create-password" type="text" required minlength="12">
+								<button class="btn btn-primary" type="submit">Create account</button>
+							</form>
+						</div>
+						<div class="card">
+							<div class="card-head">
+								<div>
+									<h2>Create did:web account</h2>
+									<p class="muted">Create a tenant served under its own hostname.</p>
+								</div>
+							</div>
+							<form id="create-didweb-form" class="form-grid" autocomplete="off">
+								<label class="field-label" for="didweb-invite">Invite token</label>
+								<input class="input" id="didweb-invite" type="text" required>
+								<label class="field-label" for="didweb-handle">Handle / hostname</label>
+								<input class="input" id="didweb-handle" type="text" required>
+								<label class="field-label" for="didweb-password">Temporary password (min 12 chars)</label>
+								<input class="input" id="didweb-password" type="text" required minlength="12">
+								<button class="btn btn-primary" type="submit">Create did:web account</button>
+							</form>
+						</div>
+						<div class="card">
+							<div class="card-head">
+								<div>
+									<h2>Migrate account</h2>
+									<p class="muted">Import an existing did:plc account after DNS verification.</p>
+								</div>
+							</div>
+							<form id="migrate-account-form" class="form-grid" autocomplete="off">
+								<label class="field-label" for="migrate-invite">Invite token</label>
+								<input class="input" id="migrate-invite" type="text" required>
+								<label class="field-label" for="migrate-did">Account DID</label>
+								<input class="input" id="migrate-did" type="text" placeholder="did:plc:…" required>
+								<label class="field-label" for="migrate-handle">Handle</label>
+								<input class="input" id="migrate-handle" type="text" required>
+								<label class="field-label" for="migrate-password">Temporary password (min 12 chars)</label>
+								<input class="input" id="migrate-password" type="text" required minlength="12">
+								<button class="btn btn-primary" type="submit">Migrate account</button>
+							</form>
+						</div>
+					</div>
+				</section>
+
+				<section class="view" id="view-operations" data-view-panel="operations" hidden>
+					<div class="cards-grid">
+						<div class="card">
+							<div class="card-head">
+								<div>
+									<h2>Firehose</h2>
+									<p class="muted">Reset commit sequencing and close connected subscribers.</p>
+								</div>
+							</div>
+							<div class="stat-line">Latest sequence: <strong id="firehose-latest">—</strong></div>
+							<div class="stat-line">Connected subscribers: <strong id="firehose-subs">—</strong></div>
+							<div class="card-actions">
+								<button class="btn btn-danger" id="firehose-reset" type="button">Reset firehose</button>
+							</div>
+						</div>
+						<div class="card">
+							<div class="card-head">
+								<div>
+									<h2>Spaces</h2>
+									<p class="muted">Inspect and reset per-tenant Spaces state.</p>
+								</div>
+							</div>
+							<div class="form-grid compact">
+								<label class="field-label" for="spaces-did">Tenant DID</label>
+								<input class="input" id="spaces-did" type="text" placeholder="did:plc:…">
+								<div class="button-row">
+									<button class="btn btn-secondary" id="spaces-status" type="button">Load status</button>
+									<button class="btn btn-danger" id="spaces-reset" type="button">Reset spaces</button>
+								</div>
+							</div>
+							<pre class="code-block" id="spaces-output">No status loaded.</pre>
+						</div>
+					</div>
+				</section>
+			</div>
+
+			<div class="single-user-note" id="single-user-note" hidden>
+				Single-user mode: this console is read-only. Set <code>MULTI_TENANT="true"</code> and configure <code>ADMIN_TOKEN</code> to enable management actions.
+			</div>
+		</main>
 	</div>
-	<div class="top-actions">
-		<button type="button" id="refresh-btn" class="btn ghost">Refresh</button>
-		<button type="button" id="logout-btn" class="btn ghost" hidden>Lock</button>
-	</div>
-</header>
-<main id="app">
-	<section id="unlock-panel" class="panel" hidden>
-		<h2>Unlock operator console</h2>
-		<p>Enter the <code>ADMIN_TOKEN</code> configured for this PDS. It stays in this tab's session storage and is cleared when you lock the console.</p>
-		<form id="unlock-form" autocomplete="off">
-			<label for="admin-token">Admin token</label>
-			<input id="admin-token" name="admin_token" type="password" required autocomplete="off" spellcheck="false">
-			<button type="submit" class="btn primary">Unlock</button>
-		</form>
-		<p class="error" id="unlock-error" role="alert"></p>
-	</section>
 
-	<section id="overview-panel" hidden>
-		<h2>Status</h2>
-		<div id="overview-cards" class="cards"></div>
-	</section>
-
-	<section id="accounts-panel" class="panel" hidden>
-		<div class="section-head">
-			<h2>Accounts</h2>
-			<input id="account-filter" type="search" placeholder="Filter DID, handle, email…" aria-label="Filter accounts">
-		</div>
-		<div class="table-wrap">
-			<table>
-				<thead>
-					<tr><th>Handle</th><th>DID</th><th>Status</th><th>Email</th><th>Actions</th></tr>
-				</thead>
-				<tbody id="accounts-body"></tbody>
-			</table>
-		</div>
-		<p class="empty" id="accounts-empty" hidden>No accounts found.</p>
-	</section>
-
-	<section id="invite-panel" class="panel" hidden>
-		<h2>Create invite</h2>
-		<form id="invite-form" class="grid-form">
-			<label>Restrict to DID (optional)
-				<input name="did" type="text" placeholder="did:plc:…">
-			</label>
-			<label>Expires in days
-				<input name="expiresInDays" type="number" min="1" max="30" value="7" required>
-			</label>
-			<button type="submit" class="btn primary">Create invite</button>
-		</form>
-	</section>
-
-	<section id="create-panel" class="panel" hidden>
-		<h2>Create account</h2>
-		<p class="hint">Accounts stay inactive until the handle's DNS TXT record (<code>_atproto.&lt;handle&gt;</code>) is verified.</p>
-		<form id="create-form" class="grid-form">
-			<label>Invite token <input name="invite" type="text" required autocomplete="off"></label>
-			<label>Handle <input name="handle" type="text" required placeholder="alice.example.com"></label>
-			<label>Password (min 12 chars) <input name="password" type="password" required minlength="12" autocomplete="new-password"></label>
-			<button type="submit" class="btn primary">Create account</button>
-		</form>
-
-		<h3>Create did:web account</h3>
-		<form id="create-didweb-form" class="grid-form">
-			<label>Invite token <input name="invite" type="text" required autocomplete="off"></label>
-			<label>Domain/handle <input name="handle" type="text" required placeholder="alice.example.com"></label>
-			<label>Password (min 12 chars) <input name="password" type="password" required minlength="12" autocomplete="new-password"></label>
-			<button type="submit" class="btn primary">Create did:web account</button>
-		</form>
-
-		<h3>Migrate existing DID</h3>
-		<form id="migrate-form" class="grid-form">
-			<label>Invite token <input name="invite" type="text" required autocomplete="off"></label>
-			<label>DID <input name="did" type="text" required placeholder="did:plc:…"></label>
-			<label>Handle <input name="handle" type="text" required placeholder="alice.example.com"></label>
-			<label>Password (min 12 chars) <input name="password" type="password" required minlength="12" autocomplete="new-password"></label>
-			<button type="submit" class="btn primary">Migrate account</button>
-		</form>
-	</section>
-
-	<section id="ops-panel" class="panel" hidden>
-		<h2>Operations</h2>
-		<div class="op-row">
-			<div>
-				<h3>Firehose</h3>
-				<p class="hint">Close active firehose WebSockets across the directory and every account.</p>
+	<dialog class="dialog" id="confirm-dialog">
+		<form method="dialog" class="dialog-card" id="confirm-form">
+			<h2 id="confirm-title">Confirm action</h2>
+			<p class="muted" id="confirm-message"></p>
+			<div id="confirm-field" hidden>
+				<label class="field-label" id="confirm-input-label" for="confirm-input">Value</label>
+				<input class="input" id="confirm-input" type="text" autocomplete="off">
 			</div>
-			<button type="button" id="firehose-reset-btn" class="btn danger">Reset firehose</button>
-		</div>
-		<div class="op-row">
-			<div>
-				<h3>Spaces</h3>
-				<p class="hint">Inspect per-tenant Spaces state or reset all Spaces data.</p>
+			<div class="dialog-actions">
+				<button class="btn btn-secondary" id="confirm-cancel" type="button">Cancel</button>
+				<button class="btn btn-primary" id="confirm-submit" value="confirm" type="submit">Confirm</button>
 			</div>
-			<div class="inline-controls">
-				<input id="spaces-did" type="text" placeholder="Tenant DID (multi-tenant only)" aria-label="Spaces tenant DID">
-				<button type="button" id="spaces-status-btn" class="btn">Load Spaces status</button>
-				<button type="button" id="spaces-reset-btn" class="btn danger">Reset Spaces</button>
+		</form>
+	</dialog>
+
+	<dialog class="dialog" id="secret-dialog">
+		<div class="dialog-card">
+			<div class="secret-kicker">One-time secret</div>
+			<h2 id="secret-title">Save this value now</h2>
+			<p class="muted" id="secret-message">It will not be shown again.</p>
+			<pre class="secret-value" id="secret-value"></pre>
+			<div class="dialog-actions">
+				<button class="btn btn-secondary" id="secret-copy" type="button">Copy</button>
+				<button class="btn btn-primary" id="secret-close" type="button">Done</button>
 			</div>
 		</div>
-	</section>
-</main>
+	</dialog>
 
-<dialog id="result-dialog">
-	<article>
-		<header>
-			<h2 id="result-title">Result</h2>
-			<button type="button" class="icon-btn" id="result-close" aria-label="Close">×</button>
-		</header>
-		<div id="result-body" class="result-body"></div>
-	</article>
-</dialog>
-
-<dialog id="confirm-dialog">
-	<article>
-		<header><h2 id="confirm-title">Confirm</h2></header>
-		<div class="result-body">
-			<p id="confirm-message"></p>
-			<label id="confirm-typed-wrap">Type the confirmation text
-				<input id="confirm-typed" type="text" autocomplete="off" spellcheck="false">
-			</label>
-		</div>
-		<footer class="dialog-actions">
-			<button type="button" class="btn ghost" id="confirm-cancel">Cancel</button>
-			<button type="button" class="btn danger" id="confirm-ok">Confirm</button>
-		</footer>
-	</article>
-</dialog>
-
-<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+	<div class="toast" id="toast" role="status" hidden></div>
 </body>
 </html>`;
 
 export const ADMIN_DASHBOARD_CSS = `:root {
-	color-scheme: dark;
-	--bg: #0f1115;
-	--panel: #171b22;
-	--panel-2: #1e2430;
-	--border: #2c3442;
-	--text: #e8edf5;
-	--muted: #98a4b7;
-	--primary: #4f8cff;
-	--danger: #ef5d68;
-	--ok: #41c996;
-	--warn: #e6b450;
-	font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+	color-scheme: light;
+	--bg: #f5f6f8;
+	--surface: #ffffff;
+	--surface-2: #f8fafc;
+	--border: #e4e7ec;
+	--text: #101828;
+	--muted: #667085;
+	--primary: #2563eb;
+	--primary-soft: #eff6ff;
+	--danger: #dc2626;
+	--danger-soft: #fef2f2;
+	--success: #059669;
+	--success-soft: #ecfdf5;
+	--warning: #d97706;
+	--warning-soft: #fffbeb;
+	--radius: 14px;
+	--shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.05);
+	--sidebar: #0f172a;
+	--sidebar-text: #cbd5e1;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		color-scheme: dark;
+		--bg: #090d16;
+		--surface: #111827;
+		--surface-2: #0f1624;
+		--border: #1f2937;
+		--text: #f3f4f6;
+		--muted: #94a3b8;
+		--primary: #60a5fa;
+		--primary-soft: rgba(37, 99, 235, 0.18);
+		--danger: #f87171;
+		--danger-soft: rgba(220, 38, 38, 0.14);
+		--success: #34d399;
+		--success-soft: rgba(5, 150, 105, 0.14);
+		--warning: #fbbf24;
+		--warning-soft: rgba(217, 119, 6, 0.14);
+		--shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.35);
+		--sidebar: #060a12;
+		--sidebar-text: #94a3b8;
+	}
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; }
-.topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--border); background: #12161d; }
-h1 { font-size: 1.35rem; margin: 0; }
-h2 { font-size: 1.1rem; margin: 0 0 .75rem; }
-h3 { font-size: .98rem; margin: 1.25rem 0 .5rem; }
-.subtitle, .hint { color: var(--muted); margin: .25rem 0 0; font-size: .88rem; }
-main { max-width: 1200px; margin: 0 auto; padding: 1.25rem 1.5rem 4rem; display: grid; gap: 1rem; }
-.panel, .cards { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.1rem; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; padding: 0; border: 0; background: transparent; }
-.card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: .9rem 1rem; }
-.card .label { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
-.card .value { font-size: 1.35rem; font-weight: 650; margin-top: .25rem; overflow-wrap: anywhere; }
-.card .value.small { font-size: .95rem; font-weight: 550; }
-.section-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: .75rem; }
-.section-head h2 { margin: 0; }
-input, select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: .5rem .65rem; font: inherit; min-width: 0; }
-input:focus, button:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
-form label { display: grid; gap: .3rem; font-size: .86rem; color: var(--muted); }
-.grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .75rem; align-items: end; margin-bottom: 1rem; }
-.btn { border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 7px; padding: .45rem .75rem; cursor: pointer; font: inherit; }
-.btn:hover { border-color: #49546a; }
-.btn.primary { background: var(--primary); border-color: var(--primary); color: #061226; font-weight: 650; }
-.btn.danger { background: transparent; border-color: #6e2f37; color: #ff9aa3; }
-.btn.danger:hover { border-color: var(--danger); }
-.btn.ghost { background: transparent; }
-.btn.small { padding: .25rem .5rem; font-size: .8rem; }
-.table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
-th, td { text-align: left; padding: .55rem .5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
-th { color: var(--muted); font-weight: 550; }
-td.actions { display: flex; flex-wrap: wrap; gap: .3rem; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .82rem; }
-.badge { display: inline-block; padding: .1rem .4rem; border-radius: 99px; font-size: .76rem; border: 1px solid var(--border); }
-.badge.ok { color: var(--ok); border-color: #245c47; }
-.badge.warn { color: var(--warn); border-color: #66552c; }
-.badge.bad { color: #ff9aa3; border-color: #6e2f37; }
-.error { color: #ff9aa3; min-height: 1.2em; }
-.empty { color: var(--muted); text-align: center; padding: 1rem; }
-.op-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .75rem 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
-.op-row:first-of-type { border-top: 0; }
-.op-row h3 { margin: 0 0 .2rem; }
-.inline-controls { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
-dialog { background: transparent; border: 0; color: var(--text); padding: 1rem; max-width: min(760px, 94vw); width: 100%; }
-dialog::backdrop { background: rgba(0,0,0,.65); }
-dialog article { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.1rem; max-height: 80vh; overflow: auto; }
-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .5rem; }
-dialog header h2 { margin: 0; }
-.icon-btn { background: transparent; color: var(--muted); border: 0; font-size: 1.4rem; cursor: pointer; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
-.result-body { display: grid; gap: .65rem; }
-.result-body pre { margin: 0; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: .75rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; }
-.secret-box { border: 1px solid #66552c; background: #211d13; border-radius: 8px; padding: .75rem; }
-.secret-box strong { color: var(--warn); }
-.toast { position: fixed; right: 1rem; bottom: 1rem; background: #1d2738; border: 1px solid var(--border); padding: .6rem .85rem; border-radius: 8px; max-width: 380px; box-shadow: 0 8px 28px rgba(0,0,0,.35); }
-[hidden] { display: none !important; }
-`;
+html, body { margin: 0; min-height: 100%; }
+body {
+	background: var(--bg);
+	color: var(--text);
+	font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	font-size: 14px;
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; padding: 1px 5px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); }
+.app-shell { display: flex; min-height: 100vh; }
+.sidebar {
+	width: 248px;
+	flex: 0 0 248px;
+	background: var(--sidebar);
+	color: var(--sidebar-text);
+	padding: 22px 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+	position: sticky;
+	top: 0;
+	height: 100vh;
+}
+.brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px; }
+.brand-mark { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-size: 20px; background: linear-gradient(135deg, #38bdf8, #2563eb); color: #fff; box-shadow: 0 6px 18px rgba(37, 99, 235, 0.4); }
+.brand-title { color: #fff; font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
+.brand-subtitle { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.08em; }
+.nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.nav-item {
+	appearance: none;
+	border: 0;
+	background: transparent;
+	color: var(--sidebar-text);
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 9px 12px;
+	width: 100%;
+	border-radius: 9px;
+	text-align: left;
+	cursor: pointer;
+	transition: background 120ms ease, color 120ms ease;
+}
+.nav-item:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+.nav-item.is-active { background: rgba(96, 165, 250, 0.16); color: #fff; font-weight: 600; }
+.nav-item:disabled { opacity: 0.4; cursor: not-allowed; }
+.nav-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.5; }
+.nav-item.is-active .nav-dot { opacity: 1; background: #60a5fa; }
+.sidebar-footer { display: flex; flex-direction: column; gap: 10px; }
+.mode-pill { font-size: 11px; padding: 8px 10px; border-radius: 9px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08); color: var(--sidebar-text); }
+.main { flex: 1; min-width: 0; padding: 26px 32px 60px; max-width: 1520px; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.eyebrow { text-transform: uppercase; letter-spacing: 0.12em; font-size: 11px; color: var(--muted); font-weight: 600; }
+h1 { margin: 2px 0 0; font-size: 26px; letter-spacing: -0.025em; }
+h2 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
+.muted { color: var(--muted); margin: 4px 0 0; }
+.topbar-actions { display: flex; align-items: center; gap: 12px; }
+.updated-at { font-size: 12px; color: var(--muted); }
+.btn {
+	appearance: none;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	padding: 8px 13px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	cursor: pointer;
+	font-weight: 600;
+	font-size: 13px;
+	background: var(--surface);
+	color: var(--text);
+	transition: transform 80ms ease, background 120ms ease, border-color 120ms ease;
+}
+.btn:hover { background: var(--surface-2); }
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary { background: var(--primary); border-color: transparent; color: #fff; }
+.btn-primary:hover { filter: brightness(1.06); background: var(--primary); }
+.btn-secondary { background: var(--surface); }
+.btn-ghost { background: transparent; border-color: rgba(255, 255, 255, 0.12); color: var(--sidebar-text); }
+.btn-ghost:hover { background: rgba(255, 255, 255, 0.08); }
+.btn-danger { background: var(--danger); border-color: transparent; color: #fff; }
+.btn-danger:hover { filter: brightness(1.05); background: var(--danger); }
+.btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 7px; }
+.btn-full { width: 100%; }
+.input {
+	width: 100%;
+	background: var(--surface);
+	color: var(--text);
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	padding: 9px 11px;
+	outline: none;
+	transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.input-sm { width: 220px; padding: 6px 9px; font-size: 12px; }
+.field-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.form-grid { display: flex; flex-direction: column; gap: 8px; }
+.form-grid.compact { gap: 6px; }
+.unlock-card {
+	max-width: 720px;
+	margin: 40px auto;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 18px;
+	box-shadow: var(--shadow);
+	padding: 26px;
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 14px 16px;
+	align-items: start;
+}
+.unlock-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: var(--primary-soft); }
+.unlock-form { grid-column: 2; }
+.unlock-row { display: flex; gap: 8px; margin-top: 6px; }
+.form-error { color: var(--danger); min-height: 18px; margin: 5px 0 0; font-size: 12px; }
+.hero-strip {
+	background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 10%, var(--surface)), var(--surface) 70%);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	box-shadow: var(--shadow);
+	padding: 20px 22px;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 16px;
+	margin-bottom: 18px;
+}
+.hero-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 700; }
+.hero-value { font-size: 28px; font-weight: 750; letter-spacing: -0.03em; text-transform: capitalize; }
+.hero-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.hero-badges { display: flex; flex-wrap: wrap; gap: 7px; justify-content: flex-end; }
+.badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 4px 9px; font-size: 11px; font-weight: 650; border: 1px solid var(--border); background: var(--surface); color: var(--muted); white-space: nowrap; }
+.badge-ok { color: var(--success); background: var(--success-soft); border-color: transparent; }
+.badge-danger { color: var(--danger); background: var(--danger-soft); border-color: transparent; }
+.badge-warn { color: var(--warning); background: var(--warning-soft); border-color: transparent; }
+.badge-info { color: var(--primary); background: var(--primary-soft); border-color: transparent; }
+.metrics-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.metric-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; min-height: 118px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+.metric-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.metric-label { font-size: 12px; font-weight: 650; color: var(--muted); }
+.metric-icon { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); font-size: 14px; }
+.metric-value { font-size: 23px; font-weight: 760; letter-spacing: -0.03em; line-height: 1.15; overflow-wrap: anywhere; }
+.metric-sub { font-size: 11.5px; color: var(--muted); }
+.two-col { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 16px; }
+.cards-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; }
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.card-actions { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.bar-row { display: flex; flex-direction: column; gap: 5px; }
+.bar-meta { display: flex; justify-content: space-between; font-size: 12px; }
+.bar-meta strong { font-weight: 650; }
+.bar-track { height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.bar-fill { height: 100%; border-radius: inherit; background: var(--primary); min-width: 3px; }
+.bar-fill.green { background: var(--success); }
+.bar-fill.amber { background: var(--warning); }
+.bar-fill.violet { background: #8b5cf6; }
+.chip-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 11px; }
+.table { width: 100%; border-collapse: collapse; min-width: 760px; }
+.table th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 10px 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.table td { padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.table tr:last-child td { border-bottom: 0; }
+.table tr:hover td { background: var(--surface-2); }
+.align-right { text-align: right !important; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.cell-main { font-weight: 600; }
+.cell-sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.row-actions { display: flex; gap: 5px; justify-content: flex-end; flex-wrap: wrap; }
+.empty-state { text-align: center; color: var(--muted); padding: 22px 10px 6px; }
+.toolbar { display: flex; align-items: center; gap: 8px; }
+.stat-line { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+.stat-line:last-of-type { border-bottom: 0; }
+.code-block { margin: 10px 0 0; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: pre-wrap; max-height: 240px; overflow: auto; }
+.dialog { border: 0; padding: 0; background: transparent; color: var(--text); max-width: min(520px, calc(100vw - 32px)); width: 100%; }
+.dialog::backdrop { background: rgba(2, 6, 23, 0.58); backdrop-filter: blur(4px); }
+.dialog-card { background: var(--surface); border: 1px solid var(--border); border-radius: 17px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.3); padding: 22px; display: flex; flex-direction: column; gap: 10px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.secret-kicker { font-size: 11px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.1em; color: var(--warning); }
+.secret-value { margin: 4px 0 0; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-all; user-select: all; }
+.toast { position: fixed; right: 20px; bottom: 20px; background: var(--text); color: var(--surface); padding: 10px 14px; border-radius: 10px; box-shadow: var(--shadow); font-weight: 600; font-size: 13px; z-index: 20; max-width: min(420px, calc(100vw - 40px)); }
+.toast.is-error { background: var(--danger); color: #fff; }
+.single-user-note { margin-top: 16px; padding: 13px 15px; border: 1px dashed var(--border); border-radius: 11px; color: var(--muted); background: var(--surface); }
+@media (max-width: 1120px) {
+	.metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.two-col, .cards-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 820px) {
+	.app-shell { flex-direction: column; }
+	.sidebar { width: 100%; flex: none; height: auto; position: static; padding: 14px 16px; gap: 12px; }
+	.nav { flex-direction: row; overflow-x: auto; }
+	.nav-item { width: auto; white-space: nowrap; }
+	.sidebar-footer { flex-direction: row; align-items: center; }
+	.main { padding: 18px 16px 40px; }
+	.unlock-card { grid-template-columns: 1fr; padding: 18px; }
+	.unlock-form { grid-column: 1; }
+	.unlock-row { flex-direction: column; }
+	.metrics-grid { grid-template-columns: 1fr; }
+	.topbar { align-items: flex-start; flex-direction: column; }
+	.toolbar { flex-wrap: wrap; }
+}`;
 
-export const ADMIN_DASHBOARD_JS = `(() => {
-"use strict";
-const TOKEN_KEY = "cirrus-admin-token";
+export const ADMIN_DASHBOARD_JS = String.raw`const TOKEN_KEY = "cirrus_console_token";
 const state = {
-	token: sessionStorage.getItem(TOKEN_KEY) || "",
+	token: "",
+	mode: "multi",
 	overview: null,
 	accounts: [],
-	filter: "",
+	view: "dashboard",
+	busy: false,
 };
 
 const $ = (id) => document.getElementById(id);
+const $$ = (selector) => Array.from(document.querySelectorAll(selector));
 
-function showToast(message) {
-	const el = $("toast");
-	el.textContent = message;
-	el.hidden = false;
-	clearTimeout(showToast.timer);
-	showToast.timer = setTimeout(() => { el.hidden = true; }, 4000);
+function toast(message, isError) {
+	const node = $("toast");
+	node.textContent = message;
+	node.classList.toggle("is-error", Boolean(isError));
+	node.hidden = false;
+	clearTimeout(toast._timer);
+	toast._timer = setTimeout(() => { node.hidden = true; }, 3600);
 }
 
-function el(tag, attrs, ...children) {
+function el(tag, attrs, children) {
 	const node = document.createElement(tag);
 	if (attrs) {
 		for (const [key, value] of Object.entries(attrs)) {
-			if (value === undefined || value === null || value === false) continue;
 			if (key === "class") node.className = value;
 			else if (key === "text") node.textContent = value;
 			else if (key.startsWith("on") && typeof value === "function") node.addEventListener(key.slice(2), value);
-			else node.setAttribute(key, String(value));
+			else if (value !== undefined && value !== null && value !== false) node.setAttribute(key, value);
 		}
 	}
-	for (const child of children) {
-		if (child === undefined || child === null) continue;
-		node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+	if (children) {
+		for (const child of Array.isArray(children) ? children : [children]) {
+			if (child === null || child === undefined) continue;
+			node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+		}
 	}
 	return node;
 }
 
-async function api(path, options = {}) {
-	const headers = new Headers(options.headers || {});
+function formatBytes(value) {
+	const bytes = Number(value) || 0;
+	if (bytes < 1024) return bytes + " B";
+	const units = ["KB", "MB", "GB", "TB"];
+	let size = bytes / 1024;
+	let idx = 0;
+	while (size >= 1024 && idx < units.length - 1) { size /= 1024; idx++; }
+	return (size >= 10 ? size.toFixed(1) : size.toFixed(2)) + " " + units[idx];
+}
+
+function formatNumber(value) {
+	const n = Number(value);
+	return Number.isFinite(n) ? n.toLocaleString() : "—";
+}
+
+function formatTime(value) {
+	if (!value) return "—";
+	const date = new Date(value);
+	return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+}
+
+function maskedEmail(value) {
+	if (!value) return "—";
+	const at = value.indexOf("@");
+	if (at < 1) return "—";
+	return value[0] + "***" + value.slice(at);
+}
+
+async function api(path, options) {
+	const opts = options ? { ...options } : {};
+	const headers = new Headers(opts.headers || {});
 	if (state.token) headers.set("Authorization", "Bearer " + state.token);
-	if (options.body && !(options.body instanceof FormData) && typeof options.body !== "string") {
-		headers.set("Content-Type", "application/json");
-		options.body = JSON.stringify(options.body);
+	if (opts.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+	const res = await fetch(path, { ...opts, headers });
+	if (res.status === 401 && state.mode === "multi") {
+		lockConsole();
+		throw new Error("Admin token rejected or missing");
 	}
-	const res = await fetch(path, { ...options, headers });
-	if (res.status === 401 && state.token) {
-		clearToken();
-		showLogin("Admin token rejected. Unlock again.");
-		throw new Error("Authentication required");
-	}
-	const contentType = res.headers.get("Content-Type") || "";
-	const data = contentType.includes("application/json") ? await res.json().catch(() => ({})) : await res.text();
+	if (res.status === 204) return {};
+	const text = await res.text();
+	let data = {};
+	try { data = text ? JSON.parse(text) : {}; } catch { data = { error: text }; }
 	if (!res.ok) {
-		const message = (data && typeof data === "object" && (data.message || data.error)) || (typeof data === "string" && data) || ("Request failed (" + res.status + ")");
+		const message = data && data.message ? data.message : (data && data.error ? data.error : "Request failed (" + res.status + ")");
 		throw new Error(message);
 	}
 	return data;
 }
 
-function clearToken() {
+function setView(view) {
+	state.view = view;
+	$$(".nav-item").forEach((item) => item.classList.toggle("is-active", item.dataset.view === view));
+	$$("[data-view-panel]").forEach((panel) => { panel.hidden = panel.dataset.viewPanel !== view; });
+	const titles = { dashboard: "Overview", accounts: "Accounts", invites: "Invites", onboarding: "Onboarding", operations: "Operations" };
+	$("page-title").textContent = titles[view] || "Overview";
+	$("page-eyebrow").textContent = view === "dashboard" ? "System" : "Admin";
+	if (view === "accounts" && state.mode === "multi") loadAccounts().catch((err) => toast(err.message, true));
+}
+
+function lockConsole() {
 	state.token = "";
 	sessionStorage.removeItem(TOKEN_KEY);
-	state.accounts = [];
-	state.overview = null;
-}
-
-function showLogin(error) {
+	$("workspace").hidden = true;
 	$("unlock-panel").hidden = false;
-	$("overview-panel").hidden = true;
-	$("accounts-panel").hidden = true;
-	$("invite-panel").hidden = true;
-	$("create-panel").hidden = true;
-	$("ops-panel").hidden = true;
-	$("logout-btn").hidden = true;
-	$("mode-label").textContent = state.overview && !state.overview.multiTenant ? "Read-only status" : "Operator console";
-	if (error) $("unlock-error").textContent = error;
+	$("lock-button").hidden = true;
+	$("single-user-note").hidden = true;
+	$("admin-token").value = "";
 }
 
-function openDialog(title, content, isHtml) {
-	$("result-title").textContent = title;
-	const body = $("result-body");
-	body.replaceChildren();
-	if (typeof content === "string" && !isHtml) body.append(el("p", null, content));
-	else if (typeof content === "string") body.innerHTML = content;
-	else body.append(content);
-	$("result-dialog").showModal();
-}
-
-function renderValue(value) {
-	if (value === undefined || value === null || value === "") return "—";
-	if (typeof value === "object") return JSON.stringify(value, null, 2);
-	return String(value);
-}
-
-function renderResult(title, data, secretKeys = []) {
-	const wrap = el("div");
-	const pre = el("pre", { text: JSON.stringify(data, null, 2) });
-	wrap.append(pre);
-	for (const key of secretKeys) {
-		if (data && data[key]) {
-			const box = el("div", { class: "secret-box" },
-				el("strong", null, "One-time secret: " + key),
-				el("p", { class: "hint" }, "Copy it now. It is shown once and not stored by this PDS."),
-				el("pre", { text: String(data[key]) }),
-			);
-			const copy = el("button", { type: "button", class: "btn small", onclick: async () => {
-				try {
-					await navigator.clipboard.writeText(String(data[key]));
-					showToast("Copied " + key);
-				} catch {
-					showToast("Clipboard unavailable; select and copy manually.");
-				}
-			} }, "Copy " + key);
-			box.append(copy);
-			wrap.append(box);
-		}
-	}
-	openDialog(title, wrap, false);
-}
-
-function confirmAction({ title, message, confirmText, danger = true }) {
-	return new Promise((resolve) => {
-		$("confirm-title").textContent = title;
-		$("confirm-message").textContent = message;
-		const wrap = $("confirm-typed-wrap");
-		const input = $("confirm-typed");
-		input.value = "";
-		const expectTyped = confirmText !== null && confirmText !== undefined;
-		wrap.hidden = !expectTyped;
-		if (expectTyped) input.placeholder = confirmText;
-		$("confirm-ok").textContent = danger ? "Confirm" : "Continue";
-		const dialog = $("confirm-dialog");
-		dialog.showModal();
-		const okBtn = $("confirm-ok");
-		const cancelBtn = $("confirm-cancel");
-		const sync = () => {
-			okBtn.disabled = expectTyped && input.value !== confirmText;
-		};
-		input.oninput = sync;
-		sync();
-		const cleanup = () => {
-			okBtn.onclick = null;
-			cancelBtn.onclick = null;
-			dialog.close();
-		};
-		okBtn.onclick = () => { cleanup(); resolve(true); };
-		cancelBtn.onclick = () => { cleanup(); resolve(false); };
-		dialog.oncancel = () => { cleanup(); resolve(false); };
+function unlockConsole() {
+	state.token = $("admin-token").value.trim();
+	if (!state.token) { $("unlock-error").textContent = "Enter the admin token."; return; }
+	sessionStorage.setItem(TOKEN_KEY, state.token);
+	$("unlock-error").textContent = "";
+	loadOverview().catch((err) => {
+		$("unlock-error").textContent = err.message;
+		lockConsole();
 	});
 }
 
-function card(label, value, small) {
-	return el("div", { class: "card" },
-		el("div", { class: "label", text: label }),
-		el("div", { class: "value" + (small ? " small" : ""), text: renderValue(value) }),
-	);
+function metricCard(label, value, sub, icon, badgeText, badgeClass) {
+	const top = el("div", { class: "metric-top" }, [
+		el("span", { class: "metric-label", text: label }),
+		el("span", { class: "metric-icon", "aria-hidden": "true", text: icon }),
+	]);
+	const children = [top, el("div", { class: "metric-value", text: value })];
+	if (sub) children.push(el("div", { class: "metric-sub", text: sub }));
+	if (badgeText) children.push(el("div", null, el("span", { class: "badge " + (badgeClass || ""), text: badgeText })));
+	return el("div", { class: "metric-card" }, children);
+}
+
+function renderBars(rows) {
+	const root = $("storage-bars");
+	root.replaceChildren();
+	if (rows.length === 0) {
+		root.append(el("p", { class: "muted", text: "No storage metrics reported yet." }));
+		return;
+	}
+	const max = Math.max(...rows.map((row) => Number(row.bytes) || 0), 1);
+	for (const row of rows) {
+		const pct = Math.max(2, Math.round(((Number(row.bytes) || 0) / max) * 100));
+		const fill = el("div", { class: "bar-fill " + (row.tone || "") });
+		fill.style.width = pct + "%";
+		const meta = el("div", { class: "bar-meta" }, [el("span", { text: row.label }), el("strong", { text: row.display })]);
+		root.append(el("div", { class: "bar-row" }, [meta, el("div", { class: "bar-track" }, fill)]));
+	}
 }
 
 function renderOverview(overview) {
 	state.overview = overview;
-	const cards = $("overview-cards");
-	cards.replaceChildren();
-	cards.append(
-		card("Mode", overview.multiTenant ? "Multi-tenant" : "Single-user"),
-		card("Health", overview.status || "ok"),
-		card("Version", overview.version || "—"),
-		card("Accounts", overview.accounts ?? "—"),
-		card("Enabled", overview.enabledAccounts ?? "—"),
-		card("Spaces", overview.spacesEnabled ? (overview.spacesConfigured ? "Enabled" : "Missing bindings") : "Disabled"),
+	state.mode = overview.multiTenant ? "multi" : "single";
+	$("unlock-panel").hidden = true;
+	$("workspace").hidden = false;
+	$("lock-button").hidden = state.mode !== "multi";
+	$("single-user-note").hidden = state.mode !== "single";
+	$("mode-pill").textContent = state.mode === "multi" ? "Multi-tenant · admin" : "Single-user · read-only";
+	$$("[data-admin-only]").forEach((node) => { node.disabled = state.mode !== "multi"; node.hidden = state.mode !== "multi"; });
+	$("updated-at").textContent = "Updated " + new Date().toLocaleTimeString();
+
+	const status = overview.status === "ok" ? "Healthy" : "Degraded";
+	$("hero-status").textContent = status;
+	$("hero-meta").textContent = (overview.version || "cirrus") + " · " + (overview.multiTenant ? "Multi-tenant mode" : "Single-user mode");
+	const badges = $("hero-badges");
+	badges.replaceChildren(
+		el("span", { class: "badge " + (overview.status === "ok" ? "badge-ok" : "badge-danger"), text: overview.status === "ok" ? "● Operational" : "● Needs attention" }),
+		el("span", { class: "badge " + (overview.spacesEnabled ? "badge-info" : ""), text: overview.spacesEnabled ? "Spaces enabled" : "Spaces off" }),
+		el("span", { class: "badge " + (overview.email && overview.email.configured ? "badge-ok" : "badge-warn"), text: overview.email && overview.email.configured ? "Email ready" : "Email not configured" }),
+		...(overview.bindings && overview.bindings.blobs ? [el("span", { class: "badge badge-ok", text: "R2 bound" })] : [])
 	);
-	if (overview.bindings) {
-		const bindings = Object.entries(overview.bindings).map(([k, v]) => k + ": " + (v ? "yes" : "no")).join(" · ");
-		const cardEl = card("Bindings", bindings, true);
-		cards.append(cardEl);
+
+	const storage = overview.storage || {};
+	const counts = storage.counts || {};
+	const r2 = overview.r2 || {};
+	const spice = overview.spaces || {};
+	const spacesStats = spice.stats || {};
+	const firehose = overview.firehose || {};
+	const accountsTotal = overview.accounts;
+	const enabled = overview.enabledAccounts;
+	const subs = Array.isArray(firehose.subscribers) ? firehose.subscribers.length : undefined;
+	const grid = $("metrics-grid");
+	grid.replaceChildren(
+		metricCard("Accounts", accountsTotal !== undefined ? formatNumber(accountsTotal) : "—", enabled !== undefined ? formatNumber(enabled) + " enabled" : (overview.multiTenant ? "directory unavailable" : "single account"), "◉", overview.multiTenant ? "Multi-tenant" : "Single-user", "badge-info"),
+		metricCard("R2 storage", overview.bindings && overview.bindings.blobs ? formatBytes(r2.bytes) : "Not bound", overview.bindings && overview.bindings.blobs ? formatNumber(r2.objects) + " objects" + (r2.truncated ? " · scan capped" : "") : "Configure BLOBS", "▤", overview.bindings && overview.bindings.blobs ? "R2" : "Off", overview.bindings && overview.bindings.blobs ? "badge-ok" : "badge-warn"),
+		metricCard("DO database", storage.databaseSize !== undefined ? formatBytes(storage.databaseSize) : "—", formatNumber(counts.record) + " records · " + formatNumber(counts.blob) + " blobs", "▦", "Durable Object", "badge-info"),
+		metricCard("Firehose", firehose.latestSeq !== null && firehose.latestSeq !== undefined ? "#" + formatNumber(firehose.latestSeq) : "—", subs !== undefined ? subs + " live subscriber" + (subs === 1 ? "" : "s") : "Status unavailable", "⇄", "Realtime", "badge-ok"),
+		metricCard("Spaces", overview.spacesEnabled ? "On" : "Off", overview.spacesConfigured ? (spacesStats.spaceCount !== undefined ? formatNumber(spacesStats.spaceCount) + " spaces indexed" : "Bindings ready") : "SPACES bindings missing", "✦", spice.encryptionConfigured ? "Encrypted" : "No encryption key", spice.encryptionConfigured ? "badge-ok" : "badge-warn"),
+		metricCard("Email delivery", overview.email && overview.email.configured ? "Resend" : "Off", overview.email && overview.email.configured ? "From " + overview.email.from : "Set RESEND_API_KEY", "✉", overview.email && overview.email.configured ? "Ready" : "Not configured", overview.email && overview.email.configured ? "badge-ok" : "badge-warn"),
+		metricCard("Sessions", storage.counts && counts.sessions !== undefined ? formatNumber(counts.sessions) : "—", storage.counts && counts.app_passwords !== undefined ? formatNumber(counts.app_passwords) + " app passwords" : "Session store", "⚿", "Security", "badge-info"),
+		metricCard("Version", overview.version ? overview.version.replace(/^cirrus\s*/i, "v") : "—", overview.multiTenant ? "Tenant directory" : overview.did || "did:web", "⌘", overview.multiTenant ? "Admin console" : "Read-only", "badge-info")
+	);
+
+	const rows = [];
+	const dbBytes = Number(storage.databaseSize) || 0;
+	const r2Bytes = Number(r2.bytes) || 0;
+	rows.push({ label: "Durable Object SQLite", bytes: dbBytes, display: formatBytes(dbBytes), tone: "violet" });
+	rows.push({ label: "R2 blobs", bytes: r2Bytes, display: formatBytes(r2Bytes), tone: "green" });
+	for (const [key, value] of Object.entries(counts)) {
+		if (!value) continue;
+		rows.push({ label: key.replace(/_/g, " "), bytes: Number(value) || 0, display: formatNumber(value) + " rows", tone: "amber" });
 	}
-	const isMulti = !!overview.multiTenant;
-	$("unlock-panel").hidden = !isMulti;
-	$("overview-panel").hidden = false;
-	$("accounts-panel").hidden = !isMulti;
-	$("invite-panel").hidden = !isMulti;
-	$("create-panel").hidden = !isMulti;
-	$("ops-panel").hidden = !isMulti;
-	$("logout-btn").hidden = !isMulti;
-	$("mode-label").textContent = isMulti ? "Multi-tenant operator console" : "Single-user status (manage accounts from the CLI)";
+	renderBars(rows.slice(0, 10));
+
+	const bindingRoot = $("bindings-list");
+	bindingRoot.replaceChildren();
+	const bindings = overview.bindings || {};
+	for (const [name, active] of Object.entries(bindings)) {
+		bindingRoot.append(el("span", { class: "badge " + (active ? "badge-ok" : "badge-warn"), text: name + ": " + (active ? "bound" : "missing") }));
+	}
+	bindingRoot.append(el("span", { class: "badge " + (overview.email && overview.email.configured ? "badge-ok" : "badge-warn"), text: "email: " + (overview.email && overview.email.configured ? overview.email.provider : "unconfigured") }));
+	bindingRoot.append(el("span", { class: "badge " + (overview.spacesEnabled ? "badge-ok" : ""), text: "spaces: " + (overview.spacesEnabled ? "enabled" : "disabled") }));
+
+	$("firehose-latest").textContent = firehose.latestSeq !== null && firehose.latestSeq !== undefined ? "#" + formatNumber(firehose.latestSeq) : "—";
+	$("firehose-subs").textContent = subs !== undefined ? formatNumber(subs) : "—";
 }
 
 async function loadOverview() {
-	const overview = await api("/admin/overview");
-	renderOverview(overview);
-	if (overview.multiTenant) await loadAccounts();
+	const data = await api("/admin/overview");
+	renderOverview(data);
+	if (state.mode === "multi" && !state.token) throw new Error("Admin token required");
+	if (state.mode === "multi" && state.view === "accounts") await loadAccounts();
 }
 
 async function loadAccounts() {
 	const data = await api("/admin/accounts");
-	state.accounts = Array.isArray(data.accounts) ? data.accounts : [];
+	const list = Array.isArray(data.accounts) ? data.accounts : [];
+	state.accounts = list;
 	renderAccounts();
 }
 
 function renderAccounts() {
-	const tbody = $("accounts-body");
-	tbody.replaceChildren();
-	const filter = state.filter.trim().toLowerCase();
-	const accounts = state.accounts.filter((a) => {
-		if (!filter) return true;
-		return [a.did, a.handle, a.email, a.enabled ? "enabled" : "disabled"]
-			.some((v) => String(v || "").toLowerCase().includes(filter));
+	const query = ($("account-search").value || "").trim().toLowerCase();
+	const rows = state.accounts.filter((account) => {
+		if (!query) return true;
+		const hay = ((account.did || "") + " " + (account.handle || "") + " " + (account.email || "")).toLowerCase();
+		return hay.includes(query);
 	});
-	$("accounts-empty").hidden = accounts.length > 0;
-	for (const account of accounts) {
-		const did = account.did;
-		const enabled = account.enabled !== false && account.enabled !== 0;
-		const statusBadge = el("span", { class: "badge " + (enabled ? "ok" : "warn"), text: enabled ? "enabled" : "disabled" });
-		const actions = el("td", { class: "actions" });
-		const addBtn = (label, handler, cls = "btn small") => {
-			const btn = el("button", { type: "button", class: cls, text: label });
-			btn.addEventListener("click", handler);
-			actions.append(btn);
-		};
-		addBtn("Verify handle", async () => {
-			try {
-				const res = await api("/admin/accounts/verify-handle", { method: "POST", body: { did } });
-				showToast("Handle verified");
-				renderResult("Handle verified", res);
-				await refreshAll();
-			} catch (e) { showToast(e.message); }
-		});
-		addBtn("Reset password", async () => {
-			const password = prompt("New password (at least 12 characters, max 72 bytes):");
-			if (!password) return;
-			if (!(await confirmAction({ title: "Reset password", message: "Reset password for " + (account.handle || did) + "? This rotates credentials and revokes sessions/tokens.", confirmText: null }))) return;
-			try {
-				const res = await api("/admin/accounts/reset-password", { method: "POST", body: { did, password } });
-				showToast("Password reset");
-				renderResult("Password reset", res);
-			} catch (e) { showToast(e.message); }
-		});
-		addBtn("Reset TOTP", async () => {
-			if (!(await confirmAction({ title: "Reset TOTP", message: "Disable TOTP and clear backup codes for " + (account.handle || did) + "?", confirmText: "RESET" }))) return;
-			try {
-				const res = await api("/admin/accounts/reset-totp", { method: "POST", body: { did } });
-				showToast("TOTP reset");
-				renderResult("TOTP reset", res);
-				await refreshAll();
-			} catch (e) { showToast(e.message); }
-		});
-		addBtn("Takedown", async () => {
-			const next = enabled ? "takendown" : null;
-			const label = enabled ? "Take down" : "Restore";
-			if (!(await confirmAction({ title: label + " account", message: "Set status for " + (account.handle || did) + " to " + (next || "active") + "?", confirmText: enabled ? did : null }))) return;
-			try {
-				const res = await api("/admin/accounts/takedown", { method: "POST", body: { did, status: next } });
-				showToast("Account updated");
-				renderResult("Account updated", res);
-				await refreshAll();
-			} catch (e) { showToast(e.message); }
-		});
-		addBtn("KEM", async () => {
-			try {
-				const res = await api("/admin/accounts/kem?did=" + encodeURIComponent(did));
-				renderResult("KEM info", res);
-			} catch (e) { showToast(e.message); }
-		});
-		addBtn("Publish KEM", async () => {
-			if (!(await confirmAction({ title: "Publish KEM", message: "Publish the atproto_kem verification method to PLC for " + (account.handle || did) + "?", confirmText: did }))) return;
-			try {
-				const res = await api("/admin/accounts/publish-kem", { method: "POST", body: { did } });
-				renderResult("Publish KEM", res);
-			} catch (e) { showToast(e.message); }
-		});
-		addBtn("PLC endpoint", async () => {
-			const endpoint = prompt("New PLC PDS endpoint URL:", location.origin);
-			if (!endpoint) return;
-			try {
-				const res = await api("/admin/accounts/update-plc-endpoint", { method: "POST", body: { did, endpoint } });
-				showToast("PLC endpoint updated");
-				renderResult("PLC endpoint", res);
-			} catch (e) { showToast(e.message); }
-		});
-		addBtn("Delete", async () => {
-			if (!(await confirmAction({ title: "Delete account", message: "Permanently delete " + (account.handle || did) + ", its repo, blobs and OAuth state? This cannot be undone.", confirmText: did }))) return;
-			try {
-				const res = await api("/admin/accounts/delete", { method: "POST", body: { did } });
-				showToast("Account deleted");
-				renderResult("Account deleted", res);
-				await refreshAll();
-			} catch (e) { showToast(e.message); }
-		}, "btn small danger");
-		tbody.append(el("tr", null,
-			el("td", null, account.handle || "—"),
-			el("td", { class: "mono", text: did || "—" }),
+	const body = $("accounts-body");
+	body.replaceChildren();
+	$("accounts-empty").hidden = rows.length > 0;
+	for (const account of rows) {
+		const did = account.did || "";
+		const handle = account.handle || "";
+		const enabled = account.enabled !== false;
+		const actions = el("div", { class: "row-actions" }, [
+			el("button", { class: "btn btn-sm", type: "button", text: "Verify handle", onclick: () => accountAction("verify-handle", { did }, "Handle verified") }),
+			el("button", { class: "btn btn-sm", type: "button", text: "Reset password", onclick: () => resetPassword(did, handle) }),
+			el("button", { class: "btn btn-sm", type: "button", text: "Reset TOTP", onclick: () => accountAction("reset-totp", { did }, "TOTP reset", true) }),
+			el("button", { class: "btn btn-sm", type: "button", text: enabled ? "Suspend" : "Restore", onclick: () => accountAction("takedown", { did, status: enabled ? "suspended" : null }, enabled ? "Account suspended" : "Account restored", true) }),
+			el("button", { class: "btn btn-sm btn-danger", type: "button", text: "Delete", onclick: () => accountAction("delete", { did }, "Account deleted", true, did) }),
+		]);
+		const statusBadge = el("span", { class: "badge " + (enabled ? "badge-ok" : "badge-danger"), text: enabled ? "Enabled" : "Disabled" });
+		const tr = el("tr", null, [
+			el("td", null, [el("div", { class: "cell-main", text: handle || "—" }), el("div", { class: "cell-sub mono", text: did })]),
 			el("td", null, statusBadge),
-			el("td", null, account.email || "—"),
-			actions,
-		));
+			el("td", { class: "mono", text: account.email || "—" }),
+			el("td", { class: "align-right" }, actions),
+		]);
+		body.append(tr);
+	}
+	if (rows.length === 0 && state.accounts.length === 0) {
+		$("accounts-empty").textContent = "No accounts loaded.";
 	}
 }
 
-function formDataObject(form) {
-	const data = {};
-	for (const [key, value] of new FormData(form).entries()) {
-		if (typeof value === "string" && value !== "") data[key] = value;
+async function accountAction(path, body, successMessage, confirmFirst, requireText) {
+	if (state.mode !== "multi") return;
+	if (confirmFirst) {
+		const ok = await openConfirm({
+			title: successMessage.replace(/ed$/, "e") + "?",
+			message: path === "delete" ? "This permanently deletes the account and its data. Type the DID to confirm." : "This action changes account access or credentials.",
+			requireText: requireText || "",
+			danger: path !== "takedown" || body.status !== null,
+			confirmText: "Confirm",
+		});
+		if (ok === null) return;
 	}
-	return data;
-}
-
-function bindForm(id, handler) {
-	const form = $(id);
-	form.addEventListener("submit", async (event) => {
-		event.preventDefault();
-		const submit = form.querySelector("button[type=submit]");
-		if (submit) submit.disabled = true;
-		try {
-			await handler(formDataObject(form), form);
-		} catch (e) {
-			showToast(e.message);
-		} finally {
-			if (submit) submit.disabled = false;
-		}
-	});
-}
-
-async function refreshAll() {
 	try {
+		await api("/admin/accounts/" + path, { method: "POST", body: JSON.stringify(body) });
+		toast(successMessage || "Done");
+		await loadAccounts();
 		await loadOverview();
-	} catch (e) {
-		if (e.message !== "Authentication required") showToast(e.message);
+	} catch (err) { toast(err.message, true); }
+}
+
+async function resetPassword(did, handle) {
+	if (state.mode !== "multi") return;
+	const password = await openConfirm({
+		title: "Reset account password",
+		message: "Set a new temporary password for " + (handle || did) + (handle ? " (" + did + ")" : "") + ". Minimum 12 characters.",
+		requireText: "",
+		inputEnabled: true,
+		inputLabel: "New temporary password",
+		danger: true,
+		confirmText: "Reset password",
+	});
+	if (!password) return;
+	if (password.length < 12) { toast("Password must be at least 12 characters.", true); return; }
+	try {
+		await api("/admin/accounts/reset-password", { method: "POST", body: JSON.stringify({ did, password }) });
+		toast("Password reset; existing sessions revoked");
+		await loadAccounts();
+	} catch (err) { toast(err.message, true); }
+}
+
+function openConfirm(options) {
+	return new Promise((resolve) => {
+		const dialog = $("confirm-dialog");
+		$("confirm-title").textContent = options.title || "Confirm action";
+		$("confirm-message").textContent = options.message || "";
+		$("confirm-submit").textContent = options.confirmText || "Confirm";
+		$("confirm-submit").className = "btn " + (options.danger ? "btn-danger" : "btn-primary");
+		const field = $("confirm-field");
+		const input = $("confirm-input");
+		const showInput = Boolean(options.requireText || options.inputEnabled);
+		field.hidden = !showInput;
+		input.value = "";
+		input.type = options.inputEnabled ? "text" : "text";
+		input.placeholder = options.requireText || "";
+		if (options.inputLabel) {
+			$("confirm-input-label").textContent = options.inputLabel;
+			$("confirm-input-label").hidden = false;
+		} else {
+			$("confirm-input-label").hidden = true;
+		}
+		const cleanup = () => {
+			$("confirm-cancel").onclick = null;
+			$("confirm-form").onsubmit = null;
+			$("confirm-dialog").onclick = null;
+			$("confirm-input").oninput = null;
+		};
+		$("confirm-cancel").onclick = () => { cleanup(); dialog.close(); resolve(null); };
+		$("confirm-dialog").onclick = (event) => { if (event.target === dialog) { cleanup(); dialog.close(); resolve(null); } };
+		const submit = $("confirm-submit");
+		submit.disabled = Boolean(options.requireText);
+		$("confirm-input").oninput = () => {
+			if (options.requireText) submit.disabled = $("confirm-input").value.trim() !== options.requireText;
+		};
+		$("confirm-form").onsubmit = (event) => {
+			event.preventDefault();
+			const value = $("confirm-input").value;
+			if (options.requireText && value.trim() !== options.requireText) return;
+			if (options.inputEnabled && value.length < 12) { toast("Password must be at least 12 characters.", true); return; }
+			cleanup();
+			dialog.close();
+			resolve(options.inputEnabled ? value : options.requireText ? value.trim() : true);
+		};
+		dialog.showModal();
+		if (showInput) setTimeout(() => input.focus(), 20);
+	});
+}
+
+function showSecret(title, value, message) {
+	$("secret-title").textContent = title;
+	$("secret-message").textContent = message || "It will not be shown again.";
+	$("secret-value").textContent = value;
+	$("secret-dialog").showModal();
+}
+
+async function submitJson(path, body, secretTitle, secretMessage) {
+	try {
+		const data = await api(path, { method: "POST", body: JSON.stringify(body) });
+		const secret = data.invite || data.recoveryKey || data.authToken || data.signingKey || data.kemKey || "";
+		if (secretTitle && secret) {
+			showSecret(secretTitle, secret, secretMessage);
+		} else if (secretTitle) {
+			showSecret(secretTitle, JSON.stringify(data, null, 2), secretMessage);
+		} else {
+			toast("Request completed");
+		}
+		await loadOverview();
+		return data;
+	} catch (err) {
+		toast(err.message, true);
+		return null;
 	}
 }
 
-function init() {
-	$("unlock-form").addEventListener("submit", async (event) => {
+function setupEvents() {
+	$("unlock-form").addEventListener("submit", (event) => { event.preventDefault(); unlockConsole(); });
+	$("lock-button").addEventListener("click", lockConsole);
+	$("refresh-button").addEventListener("click", () => { loadOverview().then(() => toast("Overview refreshed")).catch((err) => toast(err.message, true)); });
+	$("accounts-refresh").addEventListener("click", () => { loadAccounts().then(() => toast("Accounts reloaded")).catch((err) => toast(err.message, true)); });
+	$("account-search").addEventListener("input", renderAccounts);
+	$$(".nav-item").forEach((item) => item.addEventListener("click", () => { if (!item.disabled) setView(item.dataset.view); }));
+
+	$("invite-code-form").addEventListener("submit", async (event) => {
 		event.preventDefault();
-		const token = $("admin-token").value.trim();
-		if (!token) return;
-		state.token = token;
-		$("unlock-error").textContent = "";
+		const useCount = Number($("invite-use-count").value);
+		const codeCount = Number($("invite-code-count").value);
+		const account = $("invite-for-account").value.trim();
+		await submitJson("/xrpc/com.atproto.server.createInviteCodes", {
+			useCount,
+			codeCount,
+			forAccounts: account ? [account] : undefined,
+		}, "Invite codes created", "Copy these codes now. They will not be shown again.");
+	});
+	$("invite-form").addEventListener("submit", async (event) => {
+		event.preventDefault();
+		const expiresInDays = Number($("invite-expiry").value);
+		const did = $("invite-did").value.trim();
+		const data = await submitJson("/admin/invites", { expiresInDays, ...(did ? { did } : {}) }, "Invite created", "Share this one-time invite token with the account holder.");
+		if (data && data.invite) showSecret("Invite created", data.invite, "Expires " + formatTime(data.expiresAt));
+	});
+	$("create-account-form").addEventListener("submit", async (event) => {
+		event.preventDefault();
+		const data = await submitJson("/admin/accounts/create", {
+			invite: $("create-invite").value.trim(),
+			handle: $("create-handle").value.trim(),
+			password: $("create-password").value,
+		}, "Account created", "Save the recovery key. Add the DNS TXT record, then verify the handle.");
+		if (data && data.recoveryKey) showSecret("Recovery key", data.recoveryKey, "This is the only copy of the recovery key.");
+	});
+	$("create-didweb-form").addEventListener("submit", async (event) => {
+		event.preventDefault();
+		await submitJson("/admin/accounts/create-did-web", {
+			invite: $("didweb-invite").value.trim(),
+			handle: $("didweb-handle").value.trim(),
+			password: $("didweb-password").value,
+		});
+	});
+	$("migrate-account-form").addEventListener("submit", async (event) => {
+		event.preventDefault();
+		const data = await submitJson("/admin/accounts/migrate", {
+			invite: $("migrate-invite").value.trim(),
+			did: $("migrate-did").value.trim(),
+			handle: $("migrate-handle").value.trim(),
+			password: $("migrate-password").value,
+		}, "Migration prepared", "Save this one-time auth token.");
+		if (data && data.authToken) showSecret("Migration auth token", data.authToken, "The source PDS uses this token exactly once.");
+	});
+
+	$("firehose-reset").addEventListener("click", async () => {
+		const ok = await openConfirm({ title: "Reset firehose?", message: "This closes all firehose subscribers and resets commit sequencing. It cannot be undone.", danger: true, confirmText: "Reset firehose" });
+		if (!ok) return;
+		try { await api("/admin/firehose/reset", { method: "POST", body: "{}" }); toast("Firehose reset"); await loadOverview(); } catch (err) { toast(err.message, true); }
+	});
+
+	$("spaces-status").addEventListener("click", async () => {
+		const did = $("spaces-did").value.trim();
+		if (!did) { toast("Enter a tenant DID first.", true); return; }
 		try {
-			const overview = await api("/admin/overview");
-			sessionStorage.setItem(TOKEN_KEY, token);
-			$("admin-token").value = "";
-			renderOverview(overview);
-			if (overview.multiTenant) await loadAccounts();
-		} catch (e) {
-			state.token = "";
-			sessionStorage.removeItem(TOKEN_KEY);
-			$("unlock-error").textContent = e.message;
-		}
+			const res = await fetch("/xrpc/gg.mk.experimental.getSpacesStatus?did=" + encodeURIComponent(did), { headers: state.token ? { Authorization: "Bearer " + state.token } : {} });
+			const data = await res.json();
+			$("spaces-output").textContent = JSON.stringify(data, null, 2);
+		} catch (err) { $("spaces-output").textContent = String(err.message || err); }
 	});
-	$("logout-btn").addEventListener("click", () => {
-		clearToken();
-		showLogin("");
-	});
-	$("refresh-btn").addEventListener("click", refreshAll);
-	$("account-filter").addEventListener("input", (e) => {
-		state.filter = e.target.value;
-		renderAccounts();
-	});
-	$("result-close").addEventListener("click", () => $("result-dialog").close());
-	$("result-dialog").addEventListener("click", (e) => {
-		if (e.target === $("result-dialog")) $("result-dialog").close();
-	});
-	bindForm("invite-form", async (body) => {
-		const payload = {};
-		if (body.did) payload.did = body.did;
-		if (body.expiresInDays) payload.expiresInDays = Number(body.expiresInDays);
-		const res = await api("/admin/invites", { method: "POST", body: payload });
-		renderResult("Invite created", res, ["invite"]);
-	});
-	bindForm("create-form", async (body) => {
-		const res = await api("/admin/accounts/create", { method: "POST", body });
-		renderResult("Account created", res, ["recoveryKey"]);
-		await refreshAll();
-	});
-	bindForm("create-didweb-form", async (body) => {
-		const res = await api("/admin/accounts/create-did-web", { method: "POST", body });
-		renderResult("did:web account created", res, ["recoveryKey"]);
-		await refreshAll();
-	});
-	bindForm("migrate-form", async (body) => {
-		const res = await api("/admin/accounts/migrate", { method: "POST", body });
-		renderResult("Account migrated", res, ["authToken"]);
-		await refreshAll();
-	});
-	$("firehose-reset-btn").addEventListener("click", async () => {
-		if (!(await confirmAction({ title: "Reset firehose", message: "Close all active firehose WebSockets across every tenant?", confirmText: "RESET" }))) return;
+	$("spaces-reset").addEventListener("click", async () => {
+		const did = $("spaces-did").value.trim();
+		if (!did) { toast("Enter a tenant DID first.", true); return; }
+		const ok = await openConfirm({ title: "Reset Spaces for tenant?", message: "This wipes every space DO, the space index and space blobs for this tenant. Public repos are unaffected.", requireText: did, danger: true, confirmText: "Reset spaces" });
+		if (!ok) return;
 		try {
-			const res = await api("/admin/firehose/reset", { method: "POST", body: {} });
-			showToast("Firehose reset");
-			renderResult("Firehose reset", res);
-		} catch (e) { showToast(e.message); }
+			const res = await fetch("/xrpc/gg.mk.experimental.spacesReset?did=" + encodeURIComponent(did), { method: "POST", headers: state.token ? { Authorization: "Bearer " + state.token } : {} });
+			const data = await res.json();
+			$("spaces-output").textContent = JSON.stringify(data, null, 2);
+			toast(res.ok ? "Spaces reset complete" : (data.message || data.error || "Spaces reset failed"), !res.ok);
+		} catch (err) { toast(err.message || String(err), true); }
 	});
-	$("spaces-status-btn").addEventListener("click", async () => {
-		try {
-			let path = "/xrpc/gg.mk.experimental.getSpacesStatus";
-			if (state.overview && state.overview.multiTenant) {
-				const did = $("spaces-did").value.trim();
-				if (!did) return showToast("Enter a tenant DID in multi-tenant mode");
-				path += "?did=" + encodeURIComponent(did);
-			}
-			const res = await api(path);
-			renderResult("Spaces status", res);
-		} catch (e) { showToast(e.message); }
+
+	$("secret-copy").addEventListener("click", async () => {
+		try { await navigator.clipboard.writeText($("secret-value").textContent || ""); toast("Copied to clipboard"); } catch { toast("Copy failed; select the value manually.", true); }
 	});
-	$("spaces-reset-btn").addEventListener("click", async () => {
-		let path = "/xrpc/gg.mk.experimental.spacesReset";
-		let confirmText = "RESET";
-		if (state.overview && state.overview.multiTenant) {
-			const did = $("spaces-did").value.trim();
-			if (!did) return showToast("Enter a tenant DID in multi-tenant mode");
-			path += "?did=" + encodeURIComponent(did);
-			confirmText = did;
-		}
-		if (!(await confirmAction({ title: "Reset Spaces", message: "Permanently delete all Spaces data, index entries and space blobs?", confirmText }))) return;
-		try {
-			const res = await api(path, { method: "POST", body: {} });
-			showToast("Spaces reset");
-			renderResult("Spaces reset", res);
-		} catch (e) { showToast(e.message); }
-	});
-	if (!state.token) {
-		// Single-user mode answers overview without a token; multi-tenant 401s.
-		api("/admin/overview").then(async (overview) => {
-			renderOverview(overview);
-			if (overview.multiTenant) await loadAccounts();
-		}).catch(() => showLogin(""));
-	} else {
-		refreshAll();
-	}
+	$("secret-close").addEventListener("click", () => { $("secret-value").textContent = ""; $("secret-dialog").close(); });
 }
 
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-else init();
-})();
-`;
+function boot() {
+	setupEvents();
+	state.token = sessionStorage.getItem(TOKEN_KEY) || "";
+	const multiCandidate = true;
+	loadOverview()
+		.then(() => { if (state.mode === "single") return; })
+		.catch((err) => {
+			if (state.mode === "multi") {
+				$("unlock-panel").hidden = false;
+				if (!$("admin-token").value) $("unlock-error").textContent = state.token ? "Stored token is no longer valid." : "";
+			} else {
+				toast(err.message, true);
+			}
+		});
+	setInterval(() => {
+		if (!$("workspace").hidden && !document.hidden) loadOverview().catch(() => {});
+	}, 30000);
+}
+
+boot();`;
