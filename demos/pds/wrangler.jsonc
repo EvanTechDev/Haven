@@ -1,0 +1,67 @@
+{
+	// Demo PDS Deployment
+	// Run `bunx pds init` to configure, or `bunx pds init --production` to deploy secrets
+	"name": "cirrus-pds",
+	"main": "src/index.ts",
+	"compatibility_date": "2025-12-02",
+	"compatibility_flags": ["nodejs_compat"],
+	// Durable Object bindings
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "ACCOUNT",
+				"class_name": "AccountDurableObject",
+			},
+			{
+				"name": "TENANTS",
+				"class_name": "TenantDirectoryDurableObject",
+			},
+			{
+				"name": "SPACES",
+				"class_name": "SpaceDurableObject",
+			},
+			{
+				"name": "SPACES_INDEX",
+				"class_name": "SpaceIndexDurableObject",
+			},
+		],
+	},
+	// Enable SQLite for the Durable Objects
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["AccountDurableObject"],
+		},
+		{
+			"tag": "v2",
+			"new_sqlite_classes": ["SpaceDurableObject", "SpaceIndexDurableObject"],
+		},
+		{
+			"tag": "v3",
+			"new_sqlite_classes": ["TenantDirectoryDurableObject"],
+		},
+	],
+	// R2 bucket for blob storage
+	"r2_buckets": [
+		{
+			"binding": "BLOBS",
+			"bucket_name": "pds-blobs",
+		},
+	],
+	// Environment variables (public config)
+	// These are set by `pds init` or can be edited manually
+	"vars": {
+		"PDS_HOSTNAME": "pds2.xyehr.cn",
+		"MULTI_TENANT": "true",
+	},
+	"routes": [{ "pattern": "pds2.xyehr.cn", "custom_domain": true }, { "pattern": "pds.xyehr.cn", "custom_domain": true }],
+	// Secrets (set via `pds init` or `pds secret <name>`):
+	// - AUTH_TOKEN: Bearer token for API write operations
+	// - SIGNING_KEY: Private signing key (secp256k1 JWK)
+	// - JWT_SECRET: Secret for signing session JWTs
+	// - PASSWORD_HASH: Bcrypt hash of account password (for Bluesky app login)
+	// - SPACES_KEM_KEY: Spaces #atproto_kem private key (`pds spaces kem`)
+	"observability": {
+		"enabled": true,
+	},
+}

@@ -1,0 +1,28 @@
+{
+	"name": "docs",
+	"type": "module",
+	"version": "0.0.1",
+	"private": true,
+	"scripts": {
+		"dev": "astro dev",
+		"start": "astro dev",
+		"build": "astro build",
+		"preview": "bun run build && wrangler dev",
+		"astro": "astro",
+		"generate-types": "wrangler types",
+		"deploy": "bun run build && wrangler deploy",
+		"cf-typegen": "wrangler types"
+	},
+	"dependencies": {
+		"@astrojs/starlight": "^0.39.2",
+		"astro": "^6.3.1",
+		"hls.js": "^1.6.16",
+		"plyr": "^3.8.4"
+	},
+	"devDependencies": {
+		"wrangler": "^4.93.0"
+	},
+	"overrides": {
+		"vite": "^7"
+	}
+}

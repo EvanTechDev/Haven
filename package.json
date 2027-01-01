@@ -1,0 +1,38 @@
+{
+	"name": "cirrus",
+	"private": true,
+	"version": "1.0.0",
+	"description": "Cirrus \u2013 A single-user AT Protocol PDS on Cloudflare Workers",
+	"scripts": {
+		"check": "bun run --filter '@getcirrus/*' --filter 'create-pds' --filter 'upgrade-pds' check",
+		"test": "bun run --filter '@getcirrus/*' --filter 'create-pds' --filter 'upgrade-pds' test",
+		"build": "bun run --filter '@getcirrus/*' --filter 'create-pds' --filter 'upgrade-pds' build",
+		"format": "bun fmt packages demos apps docs",
+		"format:check": "bun fmt --check packages demos apps docs",
+		"lint": "bun lint packages demos apps",
+		"workflows:check": "bun scripts/check-workflows.ts",
+		"typecheck": "bun run --filter '@getcirrus/pds' --filter '@getcirrus/oauth-provider' --filter '@getcirrus/spaces' --filter '@getcirrus/space-conformance' --filter '@getcirrus/check' --filter 'create-pds' --filter 'upgrade-pds' typecheck",
+		"knip": "knip"
+	},
+	"keywords": [],
+	"author": "Matt Kane",
+	"license": "MIT",
+	"devDependencies": {
+		"@changesets/changelog-github": "^1.0.0",
+		"@changesets/cli": "^3.0.1",
+		"@types/node": "^24.10.4",
+		"knip": "^5.78.0",
+		"typescript": "^5.9.3",
+		"vitest": "^4.1.12"
+	},
+	"packageManager": "bun@1.5.0",
+	"workspaces": [
+		"packages/*",
+		"demos/*",
+		"apps/*",
+		"docs"
+	],
+	"trustedDependencies": [
+		"better-sqlite3"
+	]
+}

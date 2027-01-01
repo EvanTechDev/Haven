@@ -1,0 +1,29 @@
+{
+	"$schema": "https://unpkg.com/knip@5/schema.json",
+	"ignore": [".claude/**"],
+	"ignoreExportsUsedInFile": {
+		"interface": true,
+		"type": true
+	},
+	"tags": ["-lintignore"],
+	"ignoreDependencies": ["cloudflare"],
+	"workspaces": {
+		".": {
+			"ignoreDependencies": ["@changesets/cli"]
+		},
+		"packages/pds": {
+			"ignore": ["scripts/**", "test/fixtures/**", "e2e/fixture/**"],
+			"ignoreDependencies": ["tsx", "vite", "@cloudflare/vite-plugin"]
+		},
+		"packages/spaces": {
+			"ignore": ["test/fixtures/**"],
+			"ignoreDependencies": ["wrangler"]
+		},
+		"apps/check": {
+			"entry": ["src/worker.ts"]
+		},
+		"packages/create-pds": {
+			"ignore": ["templates/**"]
+		}
+	}
+}
