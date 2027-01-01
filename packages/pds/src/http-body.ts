@@ -74,7 +74,50 @@ export async function readBodyWithLimit(
 		throw new BodyTooLargeError(limit);
 	}
 	if (!request.body) return new Uint8Array(0);
+	// Preallocate from Content-Length when present: a 60 MB video upload
+	// then holds one contiguous buffer instead of keeping every chunk plus
+	// the final copy alive at once (which can hit the Workers memory cap).
+	const expected =
+		Number.isFinite(declared) && declared > 0 ? Math.floor(declared) : 0;
 	const reader = request.body.getReader();
+	if (expected > 0 && expected <= limit) {
+		const out = new Uint8Array(expected);
+		let total = 0;
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			if (total + value.length > limit) {
+				await reader.cancel().catch(() => {});
+				throw new BodyTooLargeError(limit);
+			}
+			if (total + value.length > out.length) {
+				// Server saw fewer bytes declared than the actual body: fall
+				// back to the chunked path for the remainder.
+				const chunks: Uint8Array[] = [out.subarray(0, total), value];
+				total += value.length;
+				for (;;) {
+					const next = await reader.read();
+					if (next.done) break;
+					total += next.value.length;
+					if (total > limit) {
+						await reader.cancel().catch(() => {});
+						throw new BodyTooLargeError(limit);
+					}
+					chunks.push(next.value);
+				}
+				const combined = new Uint8Array(total);
+				let offset = 0;
+				for (const chunk of chunks) {
+					combined.set(chunk, offset);
+					offset += chunk.length;
+				}
+				return combined;
+			}
+			out.set(value, total);
+			total += value.length;
+		}
+		return total === out.length ? out : out.slice(0, total);
+	}
 	const chunks: Uint8Array[] = [];
 	let total = 0;
 	for (;;) {

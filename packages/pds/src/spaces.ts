@@ -157,9 +157,17 @@ export async function promoteUploadedSpaceBlob(
 	env: PDSEnv,
 	cid: string,
 ): Promise<void> {
-	// Without an encryption key, do not promote plaintext blobs into a
-	// space prefix; pending claims remain queued until a key is configured.
-	if (!env.SPACES_INDEX || !env.BLOBS || !env.SPACES_KEM_KEY) return;
+	// Without Spaces enabled and an encryption key, do not pay an index DO
+	// round trip or promote plaintext blobs into a space prefix; pending
+	// claims remain queued until Spaces are enabled with a key.
+	if (
+		env.SPACES_ENABLED !== "true" ||
+		!env.SPACES_INDEX ||
+		!env.BLOBS ||
+		!env.SPACES_KEM_KEY
+	) {
+		return;
+	}
 	await promotePendingSpaceBlob({
 		bucket: env.BLOBS,
 		did: env.DID,

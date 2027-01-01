@@ -158,8 +158,12 @@ export class BlobStore {
 		return cidToString(await createCid(CODEC_RAW, bytes));
 	}
 
-	async putBlob(bytes: Uint8Array, mimeType: string): Promise<BlobRef> {
-		const cidStr = await this.cidFor(bytes);
+	async putBlob(
+		bytes: Uint8Array,
+		mimeType: string,
+		precomputedCid?: string,
+	): Promise<BlobRef> {
+		const cidStr = precomputedCid ?? (await this.cidFor(bytes));
 
 		await this.r2.put(stagedBlobKey(this.did, cidStr), bytes, {
 			httpMetadata: { contentType: mimeType },

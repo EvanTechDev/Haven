@@ -601,20 +601,6 @@ export async function getServiceAuth(
 			400,
 		);
 	}
-	// A service JWT addressed to this PDS (or to the account itself)
-	// would be accepted by our own requireAuth as a fully-trusted
-	// caller, turning any low-scope token into account takeover.
-	// Service auth is for external services only.
-	const audDid = aud.split("#")[0]!;
-	if (audDid === `did:web:${c.env.PDS_HOSTNAME}` || audDid === c.env.DID) {
-		return c.json(
-			{
-				error: "InvalidRequest",
-				message: "aud must not be this PDS or the account itself",
-			},
-			400,
-		);
-	}
 	// lxm is mandatory: an unbound service JWT is a bearer credential
 	// for every method the audience exposes.
 	if (!lxm || !isNsid(lxm)) {
@@ -638,6 +624,28 @@ export async function getServiceAuth(
 			400,
 		);
 	}
+	// Official video clients request a service JWT addressed to this PDS
+	// for uploadBlob (the "video upload" flow). Allow that one narrow
+	// method for self-audience tokens: it is still lxm-bound to uploadBlob,
+	// still MIME-allowlisted, and cannot be used for any other XRPC method.
+	// Every other self-audience request remains refused so a low-scope
+	// token cannot mint a fully-trusted self bearer credential.
+	const audDid = aud.split("#")[0]!;
+	const selfPdsDid = `did:web:${c.env.PDS_HOSTNAME}`;
+	const isSelfAudience = audDid === selfPdsDid || audDid === c.env.DID;
+	if (isSelfAudience && lxm !== "com.atproto.repo.uploadBlob") {
+		return c.json(
+			{
+				error: "InvalidRequest",
+				message: "aud must not be this PDS or the account itself",
+			},
+			400,
+		);
+	}
+	// requireAuth verifies inbound service JWTs against the PDS service DID,
+	// never the account DID; normalize an account-addressed self-audience
+	// upload token to the PDS audience so it is accepted on callback.
+	const tokenAud = isSelfAudience ? selfPdsDid : audDid;
 	// OAuth tokens may only mint service JWTs for methods/audiences
 	// their rpc: scope already grants. Session/static/app-password
 	// credentials are legacy full-trust and pass.
@@ -660,7 +668,7 @@ export async function getServiceAuth(
 	const keypair = await getSigningKeypair(c.env.SIGNING_KEY);
 	const token = await createServiceJwt({
 		iss: c.env.DID,
-		aud: audDid,
+		aud: tokenAud,
 		lxm,
 		keypair,
 	});

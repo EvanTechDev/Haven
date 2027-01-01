@@ -773,8 +773,11 @@ export async function uploadBlob(
 	// blob (same CID) does not double-count.
 	const quota = blobQuotaBytes(c.env);
 	const blobStore = new BlobStore(c.env.BLOBS, c.env.DID);
+	// Hash the (possibly tens-of-MB) blob at most once and reuse its CID for
+	// the quota lookup and R2 key.
+	let cid: string | undefined;
 	if (quota > 0) {
-		const cid = await blobStore.cidFor(bytes);
+		cid = await blobStore.cidFor(bytes);
 		const [usage, existingSize] = await Promise.all([
 			accountDO.repo().blobUsageBytes(),
 			accountDO.repo().blobSize(cid),
@@ -789,14 +792,25 @@ export async function uploadBlob(
 			);
 		}
 	}
-	const blobRef = await blobStore.putBlob(bytes, effective);
+	const blobRef = await blobStore.putBlob(bytes, effective, cid);
 	const { referenced } = await accountDO
 		.repo()
 		.trackBlob(blobRef.ref.$link, blobRef.size, blobRef.mimeType);
 	if (referenced) {
 		await blobStore.promoteBlob(blobRef.ref.$link);
 	}
-	await promoteUploadedSpaceBlob(c.env, blobRef.ref.$link);
+	// Imported space blobs may need promotion; keep this off the normal
+	// (non-Spaces) upload path and off the response critical path.
+	if (c.env.SPACES_ENABLED === "true") {
+		const promote = promoteUploadedSpaceBlob(c.env, blobRef.ref.$link).catch(
+			(err) => console.error("Space blob promotion failed:", err),
+		);
+		try {
+			c.executionCtx.waitUntil(promote);
+		} catch {
+			await promote;
+		}
+	}
 	return c.json({ blob: blobRef });
 }
 

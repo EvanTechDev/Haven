@@ -133,6 +133,14 @@ describe("OAuth scope privilege escalation", () => {
 					{ headers },
 				)
 			).status,
+		).toBe(200);
+		expect(
+			(
+				await xrpc(
+					`com.atproto.server.getServiceAuth?aud=did:web:${env.PDS_HOSTNAME}&lxm=app.bsky.feed.getTimeline`,
+					{ headers },
+				)
+			).status,
 		).toBe(400);
 		expect(
 			(

@@ -123,11 +123,10 @@ describe("Service Auth", () => {
 		).rejects.toThrow("Invalid audience");
 	});
 
-	it("getServiceAuth refuses aud pointing at this PDS", async () => {
-		// A service JWT addressed to this PDS would be a bearer
-		// credential for the account itself; minting is refused even
-		// for the uploadBlob video flow.
-		const getAuthResponse = await worker.fetch(
+	it("getServiceAuth allows self aud only for uploadBlob", async () => {
+		// Official video clients ask for a PDS-audienced token bound to
+		// uploadBlob; that narrow flow is allowed.
+		const upload = await worker.fetch(
 			new Request(
 				`http://pds.test/xrpc/com.atproto.server.getServiceAuth?aud=did:web:${env.PDS_HOSTNAME}&lxm=com.atproto.repo.uploadBlob`,
 				{
@@ -138,6 +137,27 @@ describe("Service Auth", () => {
 			),
 			env,
 		);
-		expect(getAuthResponse.status).toBe(400);
+		expect(upload.status).toBe(200);
+		const { token } = (await upload.json()) as { token: string };
+		const payload = JSON.parse(
+			Buffer.from(token.split(".")[1]!, "base64url").toString(),
+		) as { aud: string; lxm: string };
+		expect(payload.aud).toBe(`did:web:${env.PDS_HOSTNAME}`);
+		expect(payload.lxm).toBe("com.atproto.repo.uploadBlob");
+
+		// Still refused for any other method: that would be a general
+		// self bearer credential.
+		const other = await worker.fetch(
+			new Request(
+				`http://pds.test/xrpc/com.atproto.server.getServiceAuth?aud=did:web:${env.PDS_HOSTNAME}&lxm=app.bsky.feed.getTimeline`,
+				{
+					headers: {
+						Authorization: `Bearer ${env.AUTH_TOKEN}`,
+					},
+				},
+			),
+			env,
+		);
+		expect(other.status).toBe(400);
 	});
 });
