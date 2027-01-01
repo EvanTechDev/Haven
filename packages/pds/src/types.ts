@@ -141,6 +141,8 @@ export interface PDSEnv {
 	 *   "wnam", "enam", "sam", "weur", "eeur", "apac", "oc", "afr", "me"
 	 */
 	DATA_LOCATION?: DataLocation;
+	/** Static assets binding for the React admin and account SPA. */
+	ASSETS?: Fetcher;
 }
 
 /**

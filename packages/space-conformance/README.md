@@ -19,8 +19,8 @@ The package exposes its CLI as `space-conformance` and ships its probe lexicons 
 ## Library
 
 ```ts
-import { /* suite exports */ } from "@getcirrus/space-conformance";
-import { /* full suite */ } from "@getcirrus/space-conformance/full";
+import {} from /* suite exports */ "@getcirrus/space-conformance";
+import {} from /* full suite */ "@getcirrus/space-conformance/full";
 ```
 
 ## Scripts

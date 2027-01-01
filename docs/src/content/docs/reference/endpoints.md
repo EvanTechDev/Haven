@@ -52,28 +52,28 @@ Federation and replication.
 
 Server-level metadata and session management.
 
-| Method                     | Status | Notes                                                                                   |
-| -------------------------- | ------ | --------------------------------------------------------------------------------------- |
-| `describeServer`           | ✅     | Capabilities, supported auth methods.                                                   |
-| `createSession`            | ✅     | Account password or app password. Issues JWT pair.                                      |
-| `refreshSession`           | ✅     | Stateless refresh.                                                                      |
-| `getSession`               | ✅     |                                                                                         |
-| `deleteSession`            | ✅     | Stateless (clears refresh on client).                                                   |
-| `createAppPassword`        | ✅     |                                                                                         |
-| `listAppPasswords`         | ✅     |                                                                                         |
-| `revokeAppPassword`        | ✅     |                                                                                         |
-| `activateAccount`          | ✅     |                                                                                         |
-| `deactivateAccount`        | ✅     |                                                                                         |
-| `checkAccountStatus`       | ✅     | Activation state, metrics.                                                              |
-| `getAccountInviteCodes`    | ✅     | Authenticated; returns empty codes (invites are operator-managed).                      |
-| `setupTotp` / `enableTotp` / `disableTotp` / `getTotpStatus` | ✅ | TOTP enrollment, backup codes, disable and status. Requires a full password session. |
-| `createAppPassword` / `listAppPasswords` / `revokeAppPassword` | ✅ | Credential management; full password session required. |
-| `getServiceAuth`           | ✅     | Issues service JWTs for AppView callbacks.                                              |
-| `requestEmailUpdate`       | 🟡     | Stub.                                                                                   |
-| `updateEmail`              | 🟡     | Stub.                                                                                   |
-| `requestEmailConfirmation` | 🟡     | Stub.                                                                                   |
-| `createAccount`            | ✅     | Multi-tenant: invite-gated, requires DNS TXT verification before activation/session. Single-user returns 501. |
-| `deleteAccount`            | ✅     | Full password session + password confirmation; wipes repo, blobs, sessions and tenant data. |
+| Method                                                         | Status | Notes                                                                                                         |
+| -------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------- |
+| `describeServer`                                               | ✅     | Capabilities, supported auth methods.                                                                         |
+| `createSession`                                                | ✅     | Account password or app password. Issues JWT pair.                                                            |
+| `refreshSession`                                               | ✅     | Stateless refresh.                                                                                            |
+| `getSession`                                                   | ✅     |                                                                                                               |
+| `deleteSession`                                                | ✅     | Stateless (clears refresh on client).                                                                         |
+| `createAppPassword`                                            | ✅     |                                                                                                               |
+| `listAppPasswords`                                             | ✅     |                                                                                                               |
+| `revokeAppPassword`                                            | ✅     |                                                                                                               |
+| `activateAccount`                                              | ✅     |                                                                                                               |
+| `deactivateAccount`                                            | ✅     |                                                                                                               |
+| `checkAccountStatus`                                           | ✅     | Activation state, metrics.                                                                                    |
+| `getAccountInviteCodes`                                        | ✅     | Authenticated; returns empty codes (invites are operator-managed).                                            |
+| `setupTotp` / `enableTotp` / `disableTotp` / `getTotpStatus`   | ✅     | TOTP enrollment, backup codes, disable and status. Requires a full password session.                          |
+| `createAppPassword` / `listAppPasswords` / `revokeAppPassword` | ✅     | Credential management; full password session required.                                                        |
+| `getServiceAuth`                                               | ✅     | Issues service JWTs for AppView callbacks.                                                                    |
+| `requestEmailUpdate`                                           | 🟡     | Stub.                                                                                                         |
+| `updateEmail`                                                  | 🟡     | Stub.                                                                                                         |
+| `requestEmailConfirmation`                                     | 🟡     | Stub.                                                                                                         |
+| `createAccount`                                                | ✅     | Multi-tenant: invite-gated, requires DNS TXT verification before activation/session. Single-user returns 501. |
+| `deleteAccount`                                                | ✅     | Full password session + password confirmation; wipes repo, blobs, sessions and tenant data.                   |
 
 Email delivery-related endpoints (`requestEmailUpdate`, `requestEmailConfirmation`, `updateEmail`) are stubs/local-only; email sending is not part of Cirrus. Account invites and administration use the `/admin/*` API, the admin dashboard at `/admin`, and `pds admin ...`.
 
@@ -97,13 +97,13 @@ The CLI (`pds identity`, `pds migrate`) drives outbound migration on top of thes
 
 Bluesky AppView surface. Most `app.bsky.*` methods are proxied to `api.bsky.app`. The exceptions are stored locally:
 
-| Method                  | Status | Notes                         |
-| ----------------------- | ------ | ----------------------------- |
-| `actor.getPreferences`  | ✅     | Stored in the Durable Object. |
-| `actor.putPreferences`  | ✅     |                               |
-| `ageassurance.getState` | 🟡     | Returns `assured`. Stub.      |
-| `feed.getFeed`          | ✅     | Special proxy: routes to AppView, service JWT addressed to feed generator. |
-| `com.atproto.moderation.createReport` | ✅ | Special proxy: routes to moderation labeler (or `atproto-proxy` override). |
+| Method                                | Status | Notes                                                                      |
+| ------------------------------------- | ------ | -------------------------------------------------------------------------- |
+| `actor.getPreferences`                | ✅     | Stored in the Durable Object.                                              |
+| `actor.putPreferences`                | ✅     |                                                                            |
+| `ageassurance.getState`               | 🟡     | Returns `assured`. Stub.                                                   |
+| `feed.getFeed`                        | ✅     | Special proxy: routes to AppView, service JWT addressed to feed generator. |
+| `com.atproto.moderation.createReport` | ✅     | Special proxy: routes to moderation labeler (or `atproto-proxy` override). |
 
 Everything else under `app.bsky.*` (feeds, profiles, notifications, search) is proxied. The proxy attaches a service JWT signed by the account key.
 

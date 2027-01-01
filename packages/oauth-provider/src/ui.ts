@@ -1092,7 +1092,60 @@ export function renderConsentUI(options: ConsentUIOptions): string {
 		.passkey-status.error {
 			color: #f87171;
 		}
-	</style>
+	
+/* --- Cirrus modern UI overrides --- */
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: radial-gradient(900px 480px at 50% -10%, rgba(99,102,241,.18), transparent 60%), #f4f4f5 !important; color: #09090b !important; -webkit-font-smoothing: antialiased; }
+.container { width: 100%; max-width: 480px !important; margin: 0 auto; background: #ffffff !important; color: #09090b !important; border: 1px solid #e4e4e7 !important; border-radius: 20px !important; padding: 32px !important; box-shadow: 0 30px 70px -30px rgba(0,0,0,.35) !important; }
+.header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px !important; padding: 0 !important; }
+.header h1 { font-size: 22px !important; line-height: 1.25; font-weight: 700 !important; letter-spacing: -.02em; margin: 0 !important; color: inherit !important; }
+.header .app-logo, .app-logo { width: 44px !important; height: 44px !important; border-radius: 12px !important; object-fit: cover; border: 1px solid #e4e4e7; }
+.app-logo-placeholder { width: 44px !important; height: 44px !important; border-radius: 12px !important; display: grid; place-items: center; background: #18181b !important; color: #fafafa !important; font-weight: 700; }
+.client-name { display: block; font-size: 14px !important; font-weight: 600; color: #71717a !important; margin-top: 2px; }
+.user-info { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px !important; border: 1px solid #e4e4e7 !important; border-radius: 12px !important; background: #fafafa !important; margin: 0 0 18px !important; font-size: 13px; }
+.client-uri { color: #71717a !important; font-size: 12px; word-break: break-all; }
+h2, h3, .permissions-title, .high-risk-title { font-size: 14px !important; font-weight: 650 !important; letter-spacing: -.01em; margin: 18px 0 8px !important; color: inherit !important; }
+.permissions, .high-risk, .info, .error-message, .permissions-warning { border-radius: 12px !important; padding: 14px !important; border: 1px solid #e4e4e7 !important; background: #fafafa !important; margin: 12px 0 !important; font-size: 13px; line-height: 1.55; }
+.high-risk, .error-message { border-color: #fca5a5 !important; background: #fef2f2 !important; color: #991b1b !important; }
+.permissions-warning { border-color: #fcd34d !important; background: #fffbeb !important; color: #92400e !important; }
+.permissions-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.permissions-list li { padding: 8px 10px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7; font-size: 13px; }
+.high-risk-ack { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-size: 13px; }
+input[type="text"], input[type="password"], input[type="email"], input[type="number"], select, textarea { width: 100%; padding: 10px 12px !important; border: 1px solid #d4d4d8 !important; border-radius: 10px !important; background: #fff !important; color: #09090b !important; font-size: 14px !important; margin-top: 6px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid rgba(24,24,27,.25); outline-offset: 1px; border-color: #18181b !important; }
+label { font-size: 13px; font-weight: 600; }
+.buttons { display: flex; flex-direction: column; gap: 10px; margin-top: 20px !important; }
+button, .btn-allow, .btn-deny { width: 100%; padding: 11px 16px !important; border-radius: 10px !important; font-size: 14px !important; font-weight: 650 !important; cursor: pointer; border: 1px solid transparent !important; transition: opacity .15s ease, transform .05s ease; }
+button:active { transform: translateY(1px); }
+.btn-allow, button[type="submit"] { background: #18181b !important; color: #fafafa !important; }
+.btn-deny, button[type="button"] { background: #fff !important; color: #09090b !important; border-color: #d4d4d8 !important; }
+button:hover { opacity: .9; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.password-option { margin: 14px 0 !important; font-size: 13px; }
+.password-fields { display: grid; gap: 12px; margin-top: 12px; }
+.passkey-status, .hint { font-size: 12px !important; color: #71717a !important; margin-top: 8px; }
+details { margin-top: 16px; border-top: 1px solid #e4e4e7; padding-top: 12px; font-size: 13px; }
+a { color: #4f46e5; text-decoration: none; font-weight: 550; }
+a:hover { text-decoration: underline; }
+code { background: #f4f4f5; padding: 2px 6px; border-radius: 6px; font-size: 12px; }
+.error-icon { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: #fef2f2; color: #b91c1c; margin: 0 auto 16px; font-size: 22px; }
+@media (prefers-color-scheme: dark) {
+  body { background: radial-gradient(900px 480px at 50% -10%, rgba(99,102,241,.22), transparent 60%), #09090b !important; color: #fafafa !important; }
+  .container { background: #18181b !important; color: #fafafa !important; border-color: #27272a !important; box-shadow: 0 30px 80px -30px rgba(0,0,0,.8) !important; }
+  .user-info, .permissions, .high-risk, .info, .permissions-warning, details { background: #1f1f23 !important; border-color: #2e2e33 !important; }
+  .permissions-list li { background: #18181b; border-color: #2e2e33; }
+  .high-risk, .error-message { background: rgba(185,28,28,.16) !important; border-color: #7f1d1d !important; color: #fca5a5 !important; }
+  .permissions-warning { background: rgba(146,64,14,.2) !important; border-color: #78350f !important; color: #fcd34d !important; }
+  input[type="text"], input[type="password"], input[type="email"], input[type="number"], select, textarea { background: #09090b !important; border-color: #3f3f46 !important; color: #fafafa !important; }
+  .btn-allow, button[type="submit"] { background: #fafafa !important; color: #09090b !important; }
+  .btn-deny, button[type="button"] { background: #09090b !important; color: #fafafa !important; border-color: #3f3f46 !important; }
+  .client-uri, .passkey-status, .hint { color: #a1a1aa !important; }
+  code { background: #27272a; }
+  a { color: #a5b4fc; }
+}
+
+</style>
 </head>
 <body>
 	<div class="container">
@@ -1229,7 +1282,60 @@ export function renderErrorPage(
 			border-radius: 4px;
 			font-size: 12px;
 		}
-	</style>
+	
+/* --- Cirrus modern UI overrides --- */
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: radial-gradient(900px 480px at 50% -10%, rgba(99,102,241,.18), transparent 60%), #f4f4f5 !important; color: #09090b !important; -webkit-font-smoothing: antialiased; }
+.container { width: 100%; max-width: 480px !important; margin: 0 auto; background: #ffffff !important; color: #09090b !important; border: 1px solid #e4e4e7 !important; border-radius: 20px !important; padding: 32px !important; box-shadow: 0 30px 70px -30px rgba(0,0,0,.35) !important; }
+.header { display: flex; align-items: center; gap: 12px; margin-bottom: 22px !important; padding: 0 !important; }
+.header h1 { font-size: 22px !important; line-height: 1.25; font-weight: 700 !important; letter-spacing: -.02em; margin: 0 !important; color: inherit !important; }
+.header .app-logo, .app-logo { width: 44px !important; height: 44px !important; border-radius: 12px !important; object-fit: cover; border: 1px solid #e4e4e7; }
+.app-logo-placeholder { width: 44px !important; height: 44px !important; border-radius: 12px !important; display: grid; place-items: center; background: #18181b !important; color: #fafafa !important; font-weight: 700; }
+.client-name { display: block; font-size: 14px !important; font-weight: 600; color: #71717a !important; margin-top: 2px; }
+.user-info { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px !important; border: 1px solid #e4e4e7 !important; border-radius: 12px !important; background: #fafafa !important; margin: 0 0 18px !important; font-size: 13px; }
+.client-uri { color: #71717a !important; font-size: 12px; word-break: break-all; }
+h2, h3, .permissions-title, .high-risk-title { font-size: 14px !important; font-weight: 650 !important; letter-spacing: -.01em; margin: 18px 0 8px !important; color: inherit !important; }
+.permissions, .high-risk, .info, .error-message, .permissions-warning { border-radius: 12px !important; padding: 14px !important; border: 1px solid #e4e4e7 !important; background: #fafafa !important; margin: 12px 0 !important; font-size: 13px; line-height: 1.55; }
+.high-risk, .error-message { border-color: #fca5a5 !important; background: #fef2f2 !important; color: #991b1b !important; }
+.permissions-warning { border-color: #fcd34d !important; background: #fffbeb !important; color: #92400e !important; }
+.permissions-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.permissions-list li { padding: 8px 10px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7; font-size: 13px; }
+.high-risk-ack { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-size: 13px; }
+input[type="text"], input[type="password"], input[type="email"], input[type="number"], select, textarea { width: 100%; padding: 10px 12px !important; border: 1px solid #d4d4d8 !important; border-radius: 10px !important; background: #fff !important; color: #09090b !important; font-size: 14px !important; margin-top: 6px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid rgba(24,24,27,.25); outline-offset: 1px; border-color: #18181b !important; }
+label { font-size: 13px; font-weight: 600; }
+.buttons { display: flex; flex-direction: column; gap: 10px; margin-top: 20px !important; }
+button, .btn-allow, .btn-deny { width: 100%; padding: 11px 16px !important; border-radius: 10px !important; font-size: 14px !important; font-weight: 650 !important; cursor: pointer; border: 1px solid transparent !important; transition: opacity .15s ease, transform .05s ease; }
+button:active { transform: translateY(1px); }
+.btn-allow, button[type="submit"] { background: #18181b !important; color: #fafafa !important; }
+.btn-deny, button[type="button"] { background: #fff !important; color: #09090b !important; border-color: #d4d4d8 !important; }
+button:hover { opacity: .9; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.password-option { margin: 14px 0 !important; font-size: 13px; }
+.password-fields { display: grid; gap: 12px; margin-top: 12px; }
+.passkey-status, .hint { font-size: 12px !important; color: #71717a !important; margin-top: 8px; }
+details { margin-top: 16px; border-top: 1px solid #e4e4e7; padding-top: 12px; font-size: 13px; }
+a { color: #4f46e5; text-decoration: none; font-weight: 550; }
+a:hover { text-decoration: underline; }
+code { background: #f4f4f5; padding: 2px 6px; border-radius: 6px; font-size: 12px; }
+.error-icon { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: #fef2f2; color: #b91c1c; margin: 0 auto 16px; font-size: 22px; }
+@media (prefers-color-scheme: dark) {
+  body { background: radial-gradient(900px 480px at 50% -10%, rgba(99,102,241,.22), transparent 60%), #09090b !important; color: #fafafa !important; }
+  .container { background: #18181b !important; color: #fafafa !important; border-color: #27272a !important; box-shadow: 0 30px 80px -30px rgba(0,0,0,.8) !important; }
+  .user-info, .permissions, .high-risk, .info, .permissions-warning, details { background: #1f1f23 !important; border-color: #2e2e33 !important; }
+  .permissions-list li { background: #18181b; border-color: #2e2e33; }
+  .high-risk, .error-message { background: rgba(185,28,28,.16) !important; border-color: #7f1d1d !important; color: #fca5a5 !important; }
+  .permissions-warning { background: rgba(146,64,14,.2) !important; border-color: #78350f !important; color: #fcd34d !important; }
+  input[type="text"], input[type="password"], input[type="email"], input[type="number"], select, textarea { background: #09090b !important; border-color: #3f3f46 !important; color: #fafafa !important; }
+  .btn-allow, button[type="submit"] { background: #fafafa !important; color: #09090b !important; }
+  .btn-deny, button[type="button"] { background: #09090b !important; color: #fafafa !important; border-color: #3f3f46 !important; }
+  .client-uri, .passkey-status, .hint { color: #a1a1aa !important; }
+  code { background: #27272a; }
+  a { color: #a5b4fc; }
+}
+
+</style>
 </head>
 <body>
 	<div class="container">

@@ -58,8 +58,8 @@ describe("isAdmin", () => {
 				env,
 			),
 		).toBe(false);
-		expect(
-			isAdmin(new Request("https://pds.test/admin/accounts"), env),
-		).toBe(false);
+		expect(isAdmin(new Request("https://pds.test/admin/accounts"), env)).toBe(
+			false,
+		);
 	});
 });

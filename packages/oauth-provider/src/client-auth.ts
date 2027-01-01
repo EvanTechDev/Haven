@@ -132,10 +132,7 @@ export async function verifyClientAssertion(
 		try {
 			text = await res.text();
 		} catch {
-			throw new ClientAuthError(
-				"Failed to read client JWKS",
-				"invalid_client",
-			);
+			throw new ClientAuthError("Failed to read client JWKS", "invalid_client");
 		}
 		if (text.length > 64 * 1024) {
 			throw new ClientAuthError(
@@ -146,10 +143,7 @@ export async function verifyClientAssertion(
 		try {
 			jwks = JSON.parse(text);
 		} catch {
-			throw new ClientAuthError(
-				"Invalid client JWKS JSON",
-				"invalid_client",
-			);
+			throw new ClientAuthError("Invalid client JWKS JSON", "invalid_client");
 		}
 	}
 

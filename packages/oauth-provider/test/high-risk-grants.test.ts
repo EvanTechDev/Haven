@@ -450,7 +450,8 @@ describe("passkey flow acknowledgement and PAR consumption", () => {
 			}),
 		);
 		expect(par.status).toBe(201);
-		const requestUri = ((await par.json()) as { request_uri: string }).request_uri;
+		const requestUri = ((await par.json()) as { request_uri: string })
+			.request_uri;
 		const submit = (acknowledgedRisks?: string[], scope = highRiskScope) =>
 			provider.handlePasskeyAuth(
 				new Request("https://pds.example.com/oauth/passkey-auth", {

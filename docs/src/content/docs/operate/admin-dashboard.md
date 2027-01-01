@@ -26,7 +26,14 @@ Cirrus serves a built-in operator console at `/admin` from the same Worker as yo
 Mutating `/admin/*` requests emit a JSON line to Worker logs:
 
 ```json
-{"type":"audit","scope":"admin","method":"POST","path":"/admin/accounts/delete","status":200,"durationMs":42}
+{
+	"type": "audit",
+	"scope": "admin",
+	"method": "POST",
+	"path": "/admin/accounts/delete",
+	"status": 200,
+	"durationMs": 42
+}
 ```
 
 Bodies, tokens and one-time secrets are never logged. Configure Workers Logs retention or a Logpush/observability sink if you need long-term audit retention.

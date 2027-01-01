@@ -1312,10 +1312,7 @@ export class ATProtoOAuthProvider {
 				);
 			}
 		}
-		if (
-			oauthParams.response_type &&
-			oauthParams.response_type !== "code"
-		) {
+		if (oauthParams.response_type && oauthParams.response_type !== "code") {
 			return oauthError(
 				"unsupported_response_type",
 				"Only response_type=code is supported",

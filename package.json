@@ -7,9 +7,9 @@
 		"check": "bun run --filter '@getcirrus/*' --filter 'create-pds' --filter 'upgrade-pds' check",
 		"test": "bun run --filter '@getcirrus/*' --filter 'create-pds' --filter 'upgrade-pds' test",
 		"build": "bun run --filter '@getcirrus/*' --filter 'create-pds' --filter 'upgrade-pds' build",
-		"format": "bun fmt packages demos apps docs",
-		"format:check": "bun fmt --check packages demos apps docs",
-		"lint": "bun lint packages demos apps",
+		"format": "bun fmt --ignore-pattern 'packages/create-pds/templates/pds-worker/public/**' packages demos apps docs",
+		"format:check": "bun fmt --check --ignore-pattern 'packages/create-pds/templates/pds-worker/public/**' packages demos apps docs",
+		"lint": "bun lint --ignore-pattern 'packages/create-pds/templates/pds-worker/public/**' packages demos apps",
 		"workflows:check": "bun scripts/check-workflows.ts",
 		"typecheck": "bun run --filter '@getcirrus/pds' --filter '@getcirrus/oauth-provider' --filter '@getcirrus/spaces' --filter '@getcirrus/space-conformance' --filter '@getcirrus/check' --filter 'create-pds' --filter 'upgrade-pds' typecheck",
 		"knip": "knip"

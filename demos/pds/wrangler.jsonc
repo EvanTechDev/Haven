@@ -54,7 +54,10 @@
 		"PDS_HOSTNAME": "pds2.xyehr.cn",
 		"MULTI_TENANT": "true",
 	},
-	"routes": [{ "pattern": "pds2.xyehr.cn", "custom_domain": true }, { "pattern": "pds.xyehr.cn", "custom_domain": true }],
+	"routes": [
+		{ "pattern": "pds2.xyehr.cn", "custom_domain": true },
+		{ "pattern": "pds.xyehr.cn", "custom_domain": true },
+	],
 	// Secrets (set via `pds init` or `pds secret <name>`):
 	// - AUTH_TOKEN: Bearer token for API write operations
 	// - SIGNING_KEY: Private signing key (secp256k1 JWK)

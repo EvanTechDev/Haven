@@ -664,26 +664,54 @@ function jwtIdentity(token: string): string | null {
 // Admin console (static shell + API overview). The shell and assets are
 // public but contain no secrets; all management APIs authenticate with
 // the admin token or tenant session.
-app.get("/admin", (c) =>
-	c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS),
-);
-app.get("/admin/", (c) =>
-	c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS),
-);
-app.get("/admin/assets/style.css", (c) =>
-	c.body(ADMIN_DASHBOARD_CSS, 200, {
+async function fetchAdminAsset(c: {
+	env: { ASSETS?: Fetcher };
+	req: { url: string };
+}): Promise<Response | null> {
+	if (!c.env.ASSETS) return null;
+	const url = new URL(c.req.url);
+	return c.env.ASSETS.fetch(new Request(url.toString(), { method: "GET" }));
+}
+
+async function serveAdminPage(c: {
+	env: { ASSETS?: Fetcher };
+	req: { url: string };
+}): Promise<Response | null> {
+	if (!c.env.ASSETS) return null;
+	const url = new URL(c.req.url);
+	const assetUrl = new URL("/admin/index.html", url.origin);
+	const res = await c.env.ASSETS.fetch(new Request(assetUrl.toString()));
+	return res.ok ? res : null;
+}
+
+app.get("/admin", async (c) => {
+	const asset = await serveAdminPage(c);
+	if (asset) return asset;
+	return c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS);
+});
+app.get("/admin/", async (c) => {
+	const asset = await serveAdminPage(c);
+	if (asset) return asset;
+	return c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS);
+});
+app.get("/admin/assets/style.css", async (c) => {
+	const asset = await fetchAdminAsset(c);
+	if (asset?.ok) return asset;
+	return c.body(ADMIN_DASHBOARD_CSS, 200, {
 		"Content-Type": "text/css; charset=utf-8",
 		"Cache-Control": "no-store",
 		"X-Content-Type-Options": "nosniff",
-	}),
-);
-app.get("/admin/assets/app.js", (c) =>
-	c.body(ADMIN_DASHBOARD_JS, 200, {
+	});
+});
+app.get("/admin/assets/app.js", async (c) => {
+	const asset = await fetchAdminAsset(c);
+	if (asset?.ok) return asset;
+	return c.body(ADMIN_DASHBOARD_JS, 200, {
 		"Content-Type": "text/javascript; charset=utf-8",
 		"Cache-Control": "no-store",
 		"X-Content-Type-Options": "nosniff",
-	}),
-);
+	});
+});
 
 app.get("/admin/overview", async (c) => {
 	const multiTenant = c.env.MULTI_TENANT === "true";
@@ -1792,6 +1820,52 @@ app.route("/", createParityRoutes() as unknown as Hono<{ Bindings: PDSEnv }>);
 
 // Proxy unhandled XRPC requests to services specified via atproto-proxy header
 // or fall back to Bluesky services for backward compatibility
+// Serve the built React admin and self-service account SPA when the ASSETS binding is configured.
+app.get("/admin/assets/*", async (c) => {
+	if (!c.env.ASSETS) return c.notFound();
+	const url = new URL(c.req.url);
+	const res = await c.env.ASSETS.fetch(
+		new Request(new URL(url.pathname, url.origin).toString(), {
+			method: "GET",
+		}),
+	);
+	if (!res.ok) return c.notFound();
+	const headers = new Headers(res.headers);
+	headers.set(
+		"Cache-Control",
+		url.pathname.startsWith("/admin/assets/")
+			? "public, max-age=31536000, immutable"
+			: "no-store",
+	);
+	return new Response(res.body, { status: res.status, headers });
+});
+const serveSpa = async (c: {
+	env: PDSEnv;
+	req: { url: string };
+	html: (
+		html: string,
+		status: number,
+		headers: Record<string, string>,
+	) => Response;
+	notFound: () => Response;
+}) => {
+	if (!c.env.ASSETS) {
+		return c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS);
+	}
+	const url = new URL(c.req.url);
+	const res = await c.env.ASSETS.fetch(
+		new Request(new URL("/admin/index.html", url.origin).toString(), {
+			method: "GET",
+		}),
+	);
+	if (!res.ok) return c.notFound();
+	const headers = new Headers(res.headers);
+	headers.set("Cache-Control", "no-store");
+	return new Response(res.body, { status: res.status, headers });
+};
+app.get("/admin/*", (c) => serveSpa(c));
+app.get("/account", (c) => serveSpa(c));
+app.get("/account/*", (c) => serveSpa(c));
 app.all("/xrpc/*", (c) => handleXrpcProxy(c, didResolver, getKeypair));
 
 export default app;
