@@ -53,7 +53,7 @@ Invite tokens, recovery keys and migration `authToken` values are displayed once
 - Never expose `ADMIN_TOKEN` in browser storage other than the operator tab's `sessionStorage`; the dashboard sends it only as a Bearer header and never uses cookies.
 - Admin mutations emit structured `type: "audit"` JSON log lines (path, method, status, duration — never bodies or secrets). Forward Worker logs to your observability sink if you need retention.
 - Rate limits are per-isolate fixed windows; for hostile internet traffic also enable Cloudflare WAF/Rate Limiting rules at the edge.
-- Spaces are alpha and provide access control only; they are not encryption-at-rest and do not support multiple accounts per space.
+- Spaces are beta and encrypt records, writer state and blobs at rest with per-space AES-256-GCM keys derived from each tenant's sealed KEM key; metadata, policy JSON and notification queues remain plaintext, legacy plaintext records are migrated only on rewrite, and multiple accounts per space are not supported. Back up each tenant's KEM key — losing it makes encrypted space data unrecoverable.
 
 ## Limits
 
