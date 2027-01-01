@@ -2048,32 +2048,75 @@ export function createSpaceRoutes(host: SpaceRoutesHost): Hono {
 			if (session instanceof Response) return session;
 			const type = c.req.query("spaceType") || undefined;
 			const authority = c.req.query("spaceDid") || undefined;
-			// No one space to check against, so the filters are the target:
-			// an unfiltered listing needs a wildcard grant. It lists only the
-			// caller's own spaces, so read_self is the grant that fits.
-			const scopeError = assertScope(c, session, {
-				type: type ?? "*",
-				authority: authority ?? "*",
-				skey: "*",
-				action: "read_self",
-			});
-			if (scopeError) return scopeError;
 			const limit = clampLimit(c.req.query("limit"), 50, 100);
 			const cursor = c.req.query("cursor") || undefined;
 			if (cursor && !parseSpaceUri(cursor)) {
 				throw new SpaceError("InvalidCursor", `Malformed cursor: ${cursor}`);
 			}
-			const page = await host.getIndexDO().rpcList({
-				type,
-				authority,
-				state: "active",
-				limit,
-				afterUri: cursor,
-			});
+			const index = host.getIndexDO();
+			// A scoped token can grant read access to one concrete authority
+			// (and/or space type) without wildcard grants. The index only holds
+			// the caller's own spaces, so filter each entry against the token
+			// instead of requiring the unfiltered query to carry wildcards.
+			// `read` satisfies the `read_self` action in @atproto/oauth-scopes.
+			const accepted: Array<{
+				uri: string;
+				authority: string;
+				type: string;
+				skey: string;
+			}> = [];
+			let afterUri = cursor;
+			let nextCursor: string | undefined;
+			let lastPageHasMore = false;
+			for (let pageCount = 0; pageCount < 20; pageCount++) {
+				const page = await index.rpcList({
+					type,
+					authority,
+					state: "active",
+					limit: 100,
+					afterUri,
+				});
+				lastPageHasMore = page.hasMore;
+				for (let i = 0; i < page.spaces.length; i++) {
+					const space = page.spaces[i]!;
+					if (
+						!session.fullTrust &&
+						!session.allowsSpace({
+							type: space.type,
+							authority: space.authority,
+							skey: space.skey,
+							action: "read_self",
+						})
+					) {
+						continue;
+					}
+					accepted.push(space);
+					if (accepted.length >= limit) {
+						if (i < page.spaces.length - 1 || page.hasMore) {
+							nextCursor = space.uri;
+						}
+						break;
+					}
+				}
+				if (accepted.length >= limit) break;
+				if (!page.hasMore || page.spaces.length === 0) {
+					lastPageHasMore = false;
+					break;
+				}
+				afterUri = page.spaces[page.spaces.length - 1]!.uri;
+			}
+			if (
+				!nextCursor &&
+				accepted.length > 0 &&
+				accepted.length < limit &&
+				lastPageHasMore
+			) {
+				nextCursor = accepted[accepted.length - 1]!.uri;
+			}
 			// The caller's repo state in each space, and the space's revision
 			// where the caller is its authority.
 			const spaces = await Promise.all(
-				page.spaces.map(async (space) => {
+				accepted.map(async (space) => {
 					const view = await host.getSpaceDO(space.uri).rpcGetSpaceView();
 					return {
 						space: space.uri,
@@ -2085,10 +2128,9 @@ export function createSpaceRoutes(host: SpaceRoutesHost): Hono {
 					};
 				}),
 			);
-			const last = page.spaces[page.spaces.length - 1];
 			return c.json({
 				spaces,
-				...(page.hasMore && last ? { cursor: last.uri } : {}),
+				...(nextCursor ? { cursor: nextCursor } : {}),
 			});
 		} catch (err) {
 			return errorResponse(c, err);
