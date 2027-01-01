@@ -17,11 +17,7 @@ import type {
 	LexiconPermissionSet,
 	PermissionSetResolver,
 } from "@getcirrus/oauth-provider";
-import {
-	CompositeDidDocumentResolver,
-	PlcDidDocumentResolver,
-	WebDidDocumentResolver,
-} from "@atcute/identity-resolver";
+import { PlcFallbackDidDocumentResolver } from "./plc-fallback-resolver.js";
 import { compare } from "bcryptjs";
 import type { PDSEnv } from "./types";
 import type { AccountDurableObject } from "./account-do";
@@ -47,14 +43,7 @@ function getNetworkPermissionSetResolver(): PermissionSetResolver {
 	if (!networkPermissionSetResolver) {
 		networkPermissionSetResolver = createAtcutePermissionSetResolver({
 			dohUrl: "https://mozilla.cloudflare-dns.com/dns-query",
-			didDocumentResolver: new CompositeDidDocumentResolver({
-				methods: {
-					plc: new PlcDidDocumentResolver({
-						apiUrl: "https://plc.directory",
-					}),
-					web: new WebDidDocumentResolver({}),
-				},
-			}),
+			didDocumentResolver: new PlcFallbackDidDocumentResolver(),
 		});
 	}
 	return networkPermissionSetResolver;
