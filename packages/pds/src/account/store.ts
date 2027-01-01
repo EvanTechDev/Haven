@@ -114,6 +114,52 @@ export class AccountStore extends RpcTarget {
 				code_hash TEXT PRIMARY KEY,
 				used_at INTEGER
 			);
+
+			-- Password override written by resetPassword (bcrypt hash).
+			CREATE TABLE IF NOT EXISTS account_password (
+				id INTEGER PRIMARY KEY CHECK (id = 1),
+				password_hash TEXT NOT NULL
+			);
+
+			-- Email verification / password reset / account deletion tokens.
+			CREATE TABLE IF NOT EXISTS email_tokens (
+				token_hash TEXT PRIMARY KEY,
+				kind TEXT NOT NULL,
+				did TEXT NOT NULL,
+				email TEXT NOT NULL,
+				expires_at INTEGER NOT NULL,
+				used_at INTEGER
+			);
+
+			-- Standard invite codes with reusable use counts.
+			CREATE TABLE IF NOT EXISTS invite_codes (
+				code TEXT PRIMARY KEY,
+				use_count INTEGER NOT NULL,
+				uses INTEGER NOT NULL DEFAULT 0,
+				for_account TEXT,
+				created_by TEXT NOT NULL,
+				created_at TEXT NOT NULL,
+				disabled INTEGER NOT NULL DEFAULT 0
+			);
+
+			-- Reserved signing/KEM keys created by reserveSigningKey/reserveKemKey.
+			CREATE TABLE IF NOT EXISTS reserved_keys (
+				kind TEXT NOT NULL,
+				did TEXT NOT NULL,
+				private_key TEXT NOT NULL,
+				public_key TEXT NOT NULL,
+				created_at TEXT NOT NULL,
+				PRIMARY KEY (kind, did)
+			);
+
+			-- Account-level flags used by the standard admin API.
+			CREATE TABLE IF NOT EXISTS account_settings (
+				id INTEGER PRIMARY KEY CHECK (id = 1),
+				invites_disabled INTEGER NOT NULL DEFAULT 0,
+				email_confirmed INTEGER NOT NULL DEFAULT 1,
+				takedown_status TEXT
+			);
+			INSERT OR IGNORE INTO account_settings (id) VALUES (1);
 		`);
 		// App-password granular scope (NULL = legacy full trust).
 		const apCols = this.sql
@@ -195,6 +241,213 @@ export class AccountStore extends RpcTarget {
 	 */
 	setEmail(email: string): void {
 		this.sql.exec("UPDATE repo_state SET email = ? WHERE id = 1", email);
+	}
+
+	// ============================================
+	// Password override, email tokens, invites, admin settings
+	// ============================================
+
+	getPasswordHash(): string | null {
+		const row = this.sql
+			.exec("SELECT password_hash FROM account_password WHERE id = 1")
+			.toArray()[0];
+		return row ? (row.password_hash as string) : null;
+	}
+
+	setPasswordHash(passwordHash: string): void {
+		this.sql.exec(
+			`INSERT INTO account_password (id, password_hash) VALUES (1, ?)
+			 ON CONFLICT (id) DO UPDATE SET password_hash = excluded.password_hash`,
+			passwordHash,
+		);
+	}
+
+	putEmailToken(
+		tokenHash: string,
+		kind: string,
+		did: string,
+		email: string,
+		expiresAt: number,
+	): void {
+		this.sql.exec(
+			"INSERT OR REPLACE INTO email_tokens (token_hash, kind, did, email, expires_at, used_at) VALUES (?, ?, ?, ?, ?, NULL)",
+			tokenHash,
+			kind,
+			did,
+			email,
+			expiresAt,
+		);
+	}
+
+	consumeEmailToken(
+		tokenHash: string,
+		kind: string,
+	): { did: string; email: string } | null {
+		const now = Date.now();
+		const row = this.sql
+			.exec(
+				"SELECT did, email FROM email_tokens WHERE token_hash = ? AND kind = ? AND used_at IS NULL AND expires_at > ?",
+				tokenHash,
+				kind,
+				now,
+			)
+			.toArray()[0];
+		if (!row) return null;
+		this.sql.exec(
+			"UPDATE email_tokens SET used_at = ? WHERE token_hash = ?",
+			now,
+			tokenHash,
+		);
+		return { did: row.did as string, email: row.email as string };
+	}
+
+	putReservedKey(
+		kind: string,
+		did: string,
+		privateKey: string,
+		publicKey: string,
+	): void {
+		this.sql.exec(
+			`INSERT INTO reserved_keys (kind, did, private_key, public_key, created_at)
+			 VALUES (?, ?, ?, ?, ?)
+			 ON CONFLICT (kind, did) DO UPDATE SET private_key = excluded.private_key, public_key = excluded.public_key, created_at = excluded.created_at`,
+			kind,
+			did,
+			privateKey,
+			publicKey,
+			new Date().toISOString(),
+		);
+	}
+
+	getReservedKey(
+		kind: string,
+		did: string,
+	): { privateKey: string; publicKey: string } | null {
+		const row = this.sql
+			.exec(
+				"SELECT private_key, public_key FROM reserved_keys WHERE kind = ? AND did = ?",
+				kind,
+				did,
+			)
+			.toArray()[0];
+		return row
+			? {
+					privateKey: row.private_key as string,
+					publicKey: row.public_key as string,
+				}
+			: null;
+	}
+
+	getAccountSettings(): {
+		invitesDisabled: boolean;
+		emailConfirmed: boolean;
+		takedownStatus: string | null;
+	} {
+		const row = this.sql
+			.exec(
+				"SELECT invites_disabled, email_confirmed, takedown_status FROM account_settings WHERE id = 1",
+			)
+			.toArray()[0];
+		return {
+			invitesDisabled: Number(row?.invites_disabled ?? 0) === 1,
+			emailConfirmed: Number(row?.email_confirmed ?? 1) === 1,
+			takedownStatus: (row?.takedown_status as string | null) ?? null,
+		};
+	}
+
+	setAccountSettings(settings: {
+		invitesDisabled?: boolean;
+		emailConfirmed?: boolean;
+		takedownStatus?: string | null;
+	}): void {
+		const current = this.getAccountSettings();
+		this.sql.exec(
+			`UPDATE account_settings SET invites_disabled = ?, email_confirmed = ?, takedown_status = ? WHERE id = 1`,
+			(settings.invitesDisabled ?? current.invitesDisabled) ? 1 : 0,
+			(settings.emailConfirmed ?? current.emailConfirmed) ? 1 : 0,
+			settings.takedownStatus !== undefined
+				? settings.takedownStatus
+				: current.takedownStatus,
+		);
+	}
+
+	createInviteCode(
+		code: string,
+		useCount: number,
+		forAccount: string | null,
+		createdBy: string,
+	): void {
+		this.sql.exec(
+			"INSERT INTO invite_codes (code, use_count, uses, for_account, created_by, created_at, disabled) VALUES (?, ?, 0, ?, ?, ?, 0)",
+			code,
+			useCount,
+			forAccount,
+			createdBy,
+			new Date().toISOString(),
+		);
+	}
+
+	useInviteCode(code: string): boolean {
+		const row = this.sql
+			.exec(
+				"SELECT use_count, uses, disabled FROM invite_codes WHERE code = ?",
+				code,
+			)
+			.toArray()[0];
+		if (
+			!row ||
+			Number(row.disabled) === 1 ||
+			Number(row.uses) >= Number(row.use_count)
+		) {
+			return false;
+		}
+		this.sql.exec(
+			"UPDATE invite_codes SET uses = uses + 1 WHERE code = ?",
+			code,
+		);
+		return true;
+	}
+
+	listInviteCodes(): Array<{
+		code: string;
+		useCount: number;
+		uses: number;
+		forAccount: string | null;
+		disabled: boolean;
+		createdAt: string;
+	}> {
+		return this.sql
+			.exec(
+				"SELECT code, use_count, uses, for_account, disabled, created_at FROM invite_codes ORDER BY created_at DESC",
+			)
+			.toArray()
+			.map((row) => ({
+				code: row.code as string,
+				useCount: row.use_count as number,
+				uses: row.uses as number,
+				forAccount: (row.for_account as string | null) ?? null,
+				disabled: Number(row.disabled) === 1,
+				createdAt: row.created_at as string,
+			}));
+	}
+
+	disableInviteCodes(codes?: string[], accounts?: string[]): void {
+		if (codes && codes.length > 0) {
+			for (const code of codes) {
+				this.sql.exec(
+					"UPDATE invite_codes SET disabled = 1 WHERE code = ?",
+					code,
+				);
+			}
+		}
+		if (accounts && accounts.length > 0) {
+			for (const account of accounts) {
+				this.sql.exec(
+					"UPDATE invite_codes SET disabled = 1 WHERE for_account = ?",
+					account,
+				);
+			}
+		}
 	}
 
 	// ============================================

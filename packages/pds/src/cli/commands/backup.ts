@@ -27,7 +27,9 @@ function safeBlobName(cid: string): string {
 		cid.includes("..") ||
 		!/^[A-Za-z0-9._~-]+$/.test(cid)
 	) {
-		throw new Error(`Refusing unsafe blob CID for filename: ${JSON.stringify(cid)}`);
+		throw new Error(
+			`Refusing unsafe blob CID for filename: ${JSON.stringify(cid)}`,
+		);
 	}
 	return cid;
 }
@@ -68,12 +70,16 @@ export const backupCommand = defineCommand({
 		}
 		const did = config.DID;
 		if (!did) {
-			console.error(pc.red("Error:"), "No DID configured. Run 'pds init' first.");
+			console.error(
+				pc.red("Error:"),
+				"No DID configured. Run 'pds init' first.",
+			);
 			process.exit(1);
 		}
 		const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 		const finalDir = resolve(
-			args.out ?? `backup-${(config.HANDLE || did).replace(/[^A-Za-z0-9._-]/g, "_")}-${stamp}`,
+			args.out ??
+				`backup-${(config.HANDLE || did).replace(/[^A-Za-z0-9._-]/g, "_")}-${stamp}`,
 		);
 		if (existsSync(finalDir) && !args.force) {
 			console.error(
@@ -169,7 +175,8 @@ export const backupCommand = defineCommand({
 				join(tempDir, "manifest.json"),
 				JSON.stringify(manifest, null, 2) + "\n",
 			);
-			if (existsSync(finalDir)) await rm(finalDir, { recursive: true, force: true });
+			if (existsSync(finalDir))
+				await rm(finalDir, { recursive: true, force: true });
 			await rename(tempDir, finalDir);
 			console.log(
 				pc.green(

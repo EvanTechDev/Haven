@@ -660,4 +660,128 @@ export class TenantDirectoryDurableObject extends DurableObject<PDSEnv> {
 				enabled: (row.enabled as number) === 1,
 			}));
 	}
+
+	async listAccountsWithEmail(): Promise<
+		Array<{ did: string; handle: string; enabled: boolean; email?: string }>
+	> {
+		this.initSchema();
+		return this.ctx.storage.sql
+			.exec(
+				"SELECT did, handle, enabled, email FROM tenant_accounts ORDER BY created_at",
+			)
+			.toArray()
+			.map((row) => ({
+				did: row.did as string,
+				handle: row.handle as string,
+				enabled: (row.enabled as number) === 1,
+				...(row.email ? { email: row.email as string } : {}),
+			}));
+	}
+
+	private ensureParityTables(): void {
+		this.ctx.storage.sql.exec(`
+			CREATE TABLE IF NOT EXISTS tenant_invite_codes (
+				code TEXT PRIMARY KEY,
+				use_count INTEGER NOT NULL,
+				uses INTEGER NOT NULL DEFAULT 0,
+				for_account TEXT,
+				created_by TEXT NOT NULL,
+				created_at TEXT NOT NULL,
+				disabled INTEGER NOT NULL DEFAULT 0
+			);
+		`);
+	}
+
+	async createInviteCodeRecord(
+		code: string,
+		useCount: number,
+		forAccount: string | null,
+		createdBy: string,
+	): Promise<void> {
+		this.ensureParityTables();
+		this.ctx.storage.sql.exec(
+			"INSERT INTO tenant_invite_codes (code, use_count, uses, for_account, created_by, created_at, disabled) VALUES (?, ?, 0, ?, ?, ?, 0)",
+			code,
+			useCount,
+			forAccount,
+			createdBy,
+			new Date().toISOString(),
+		);
+	}
+
+	async useInviteCodeRecord(code: string): Promise<boolean> {
+		this.ensureParityTables();
+		const row = this.ctx.storage.sql
+			.exec(
+				"SELECT use_count, uses, disabled FROM tenant_invite_codes WHERE code = ?",
+				code,
+			)
+			.toArray()[0];
+		if (
+			!row ||
+			Number(row.disabled) === 1 ||
+			Number(row.uses) >= Number(row.use_count)
+		) {
+			return false;
+		}
+		this.ctx.storage.sql.exec(
+			"UPDATE tenant_invite_codes SET uses = uses + 1 WHERE code = ?",
+			code,
+		);
+		return true;
+	}
+
+	async listInviteCodeRecords(): Promise<
+		Array<{
+			code: string;
+			useCount: number;
+			uses: number;
+			forAccount: string | null;
+			disabled: boolean;
+			createdAt: string;
+		}>
+	> {
+		this.ensureParityTables();
+		return this.ctx.storage.sql
+			.exec(
+				"SELECT code, use_count, uses, for_account, disabled, created_at FROM tenant_invite_codes ORDER BY created_at DESC",
+			)
+			.toArray()
+			.map((row) => ({
+				code: row.code as string,
+				useCount: row.use_count as number,
+				uses: row.uses as number,
+				forAccount: (row.for_account as string | null) ?? null,
+				disabled: Number(row.disabled) === 1,
+				createdAt: row.created_at as string,
+			}));
+	}
+
+	async disableInviteCodeRecords(
+		codes?: string[],
+		accounts?: string[],
+	): Promise<void> {
+		this.ensureParityTables();
+		for (const code of codes ?? []) {
+			this.ctx.storage.sql.exec(
+				"UPDATE tenant_invite_codes SET disabled = 1 WHERE code = ?",
+				code,
+			);
+		}
+		for (const account of accounts ?? []) {
+			this.ctx.storage.sql.exec(
+				"UPDATE tenant_invite_codes SET disabled = 1 WHERE for_account = ?",
+				account,
+			);
+		}
+	}
+
+	async listAccountsEmails(): Promise<Record<string, string>> {
+		const accounts = await this.listAccountsWithEmail();
+		const out: Record<string, string> = {};
+		for (const account of accounts) {
+			if (account.email) out[account.did] = account.email;
+		}
+		return out;
+	}
 }

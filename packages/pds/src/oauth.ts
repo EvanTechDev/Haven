@@ -146,8 +146,10 @@ export function getProvider(env: PDSEnv): ATProtoOAuthProvider {
 		enablePAR: true,
 		// Password verification for authorization
 		verifyUser: async (password: string, authFactorToken?: string) => {
-			if (!env.DID || !env.PASSWORD_HASH) return null;
-			const valid = await compare(password, env.PASSWORD_HASH);
+			const storedPasswordHash = await accountDO.account().getPasswordHash();
+			const passwordHash = storedPasswordHash ?? env.PASSWORD_HASH;
+			if (!env.DID || !passwordHash) return null;
+			const valid = await compare(password, passwordHash);
 			if (!valid) return null;
 			// TOTP second factor, same rule as createSession. Throwing
 			// surfaces a precise message on the consent page instead of

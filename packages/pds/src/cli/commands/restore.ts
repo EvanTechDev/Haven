@@ -29,7 +29,9 @@ function safeBlobName(cid: string): string {
 		cid.includes("..") ||
 		!/^[A-Za-z0-9._~-]+$/.test(cid)
 	) {
-		throw new Error(`Refusing unsafe blob CID in manifest: ${JSON.stringify(cid)}`);
+		throw new Error(
+			`Refusing unsafe blob CID in manifest: ${JSON.stringify(cid)}`,
+		);
 	}
 	return cid;
 }
@@ -40,8 +42,19 @@ interface Manifest {
 	did: string;
 	handle?: string | null;
 	pdsHostname?: string | null;
-	repo: { file: string; bytes: number; sha256: string; head?: string | null; rev?: string | null };
-	blobs: Array<{ cid: string; size: number; sha256: string; contentType?: string }>;
+	repo: {
+		file: string;
+		bytes: number;
+		sha256: string;
+		head?: string | null;
+		rev?: string | null;
+	};
+	blobs: Array<{
+		cid: string;
+		size: number;
+		sha256: string;
+		contentType?: string;
+	}>;
 }
 
 export const restoreCommand = defineCommand({
@@ -91,9 +104,13 @@ export const restoreCommand = defineCommand({
 		const dir = resolve(args.from);
 		try {
 			const manifestPath = join(dir, "manifest.json");
-			const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Manifest;
+			const manifest = JSON.parse(
+				await readFile(manifestPath, "utf8"),
+			) as Manifest;
 			if (manifest.formatVersion !== 1) {
-				throw new Error(`Unsupported backup formatVersion: ${manifest.formatVersion}`);
+				throw new Error(
+					`Unsupported backup formatVersion: ${manifest.formatVersion}`,
+				);
 			}
 			if (manifest.did !== did) {
 				throw new Error(
@@ -134,7 +151,8 @@ export const restoreCommand = defineCommand({
 			}
 
 			const client = new PDSClient(baseUrl, authToken);
-			let status: Awaited<ReturnType<PDSClient["getAccountStatus"]>> | null = null;
+			let status: Awaited<ReturnType<PDSClient["getAccountStatus"]>> | null =
+				null;
 			try {
 				status = await client.getAccountStatus();
 			} catch {
@@ -147,12 +165,16 @@ export const restoreCommand = defineCommand({
 			}
 
 			console.log(pc.bold("Cirrus PDS restore"));
-			console.log(`  backup: ${manifest.createdAt} (${blobPayloads.length} blobs)`);
+			console.log(
+				`  backup: ${manifest.createdAt} (${blobPayloads.length} blobs)`,
+			);
 			console.log("  importing repository CAR…");
 			await client.importRepo(repoBytes);
 
 			for (const blob of blobPayloads) {
-				console.log(`  uploading blob ${blob.cid} (${blob.bytes.length} bytes)…`);
+				console.log(
+					`  uploading blob ${blob.cid} (${blob.bytes.length} bytes)…`,
+				);
 				const ref = await client.uploadBlob(blob.bytes, blob.contentType);
 				const returnedCid = ref?.ref?.$link;
 				if (returnedCid && returnedCid !== blob.cid) {
@@ -171,10 +193,14 @@ export const restoreCommand = defineCommand({
 				cursor = page.cursor;
 			}
 			if (missing > 0) {
-				throw new Error(`Restore finished but ${missing} blob(s) are still missing`);
+				throw new Error(
+					`Restore finished but ${missing} blob(s) are still missing`,
+				);
 			}
 			const after = await client.getAccountStatus().catch(() => null);
-			console.log(pc.green("Restore complete: repo imported and all blobs verified."));
+			console.log(
+				pc.green("Restore complete: repo imported and all blobs verified."),
+			);
 			if (after?.repoCommit) console.log(`  head: ${after.repoCommit}`);
 			if (after?.repoRev) console.log(`  rev:  ${after.repoRev}`);
 			console.log(

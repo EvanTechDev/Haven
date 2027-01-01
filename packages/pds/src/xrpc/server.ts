@@ -69,6 +69,7 @@ export async function describeServer(c: Context<AppEnv>): Promise<Response> {
 		c.env.MULTI_TENANT === "true"
 			? handleDomains(c.env).map((d) => `.${d}`)
 			: [];
+	const contactEmail = c.env.CONTACT_EMAIL ?? c.env.EMAIL;
 	return c.json({
 		// The PDS's own service DID, never a tenant's: clients use it as
 		// the audience for service auth and to identify the server.
@@ -79,6 +80,19 @@ export async function describeServer(c: Context<AppEnv>): Promise<Response> {
 		// Non-standard but useful: blob ceilings clients can plan around.
 		blobUploadLimit: blobUploadLimitBytes(c.env),
 		accountBlobQuota: blobQuotaBytes(c.env),
+		...(c.env.PRIVACY_POLICY_URL || c.env.TERMS_OF_SERVICE_URL
+			? {
+					links: {
+						...(c.env.PRIVACY_POLICY_URL
+							? { privacyPolicy: c.env.PRIVACY_POLICY_URL }
+							: {}),
+						...(c.env.TERMS_OF_SERVICE_URL
+							? { termsOfService: c.env.TERMS_OF_SERVICE_URL }
+							: {}),
+					},
+				}
+			: {}),
+		...(contactEmail ? { contact: { email: contactEmail } } : {}),
 	});
 }
 
@@ -232,7 +246,9 @@ export async function createSession(
 			401,
 		);
 	if (!identifier || !password) return invalid();
-	if (!c.env.DID || !c.env.PASSWORD_HASH) {
+	const storedPasswordHash = await accountDO.account().getPasswordHash();
+	const passwordHash = storedPasswordHash ?? c.env.PASSWORD_HASH;
+	if (!c.env.DID || !passwordHash) {
 		// Unknown tenant: same generic failure, same bcrypt cost.
 		await verifyPassword(password, DUMMY_PASSWORD_HASH);
 		return invalid();
@@ -271,7 +287,7 @@ export async function createSession(
 	} else {
 		const passwordValid = await verifyPassword(
 			password,
-			identifierMatches ? c.env.PASSWORD_HASH : DUMMY_PASSWORD_HASH,
+			identifierMatches ? passwordHash : DUMMY_PASSWORD_HASH,
 		);
 		if (!identifierMatches || !passwordValid) return invalid();
 	}
@@ -1109,9 +1125,11 @@ export async function disableTotp(
 	const body = await c.req
 		.json<{ password?: unknown; code?: unknown }>()
 		.catch(() => ({}) as { password?: unknown; code?: unknown });
+	const storedPasswordHash = await accountDO.account().getPasswordHash();
+	const passwordHash = storedPasswordHash ?? c.env.PASSWORD_HASH;
 	if (
 		typeof body.password !== "string" ||
-		!(await verifyPassword(body.password, c.env.PASSWORD_HASH))
+		!(await verifyPassword(body.password, passwordHash))
 	) {
 		return c.json(
 			{ error: "AuthenticationRequired", message: "Invalid password" },

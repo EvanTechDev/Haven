@@ -32,7 +32,10 @@ function loadContext(isDev: boolean): Context {
 		process.exit(1);
 	}
 	if (!config.AUTH_TOKEN) {
-		console.error(pc.red("Error:"), "No AUTH_TOKEN found. Run 'pds init' first.");
+		console.error(
+			pc.red("Error:"),
+			"No AUTH_TOKEN found. Run 'pds init' first.",
+		);
 		process.exit(1);
 	}
 	return { baseUrl, authToken: config.AUTH_TOKEN };
@@ -89,7 +92,10 @@ async function run(
 }
 
 const setupCommand = defineCommand({
-	meta: { name: "setup", description: "Begin TOTP enrollment and print the secret/URI" },
+	meta: {
+		name: "setup",
+		description: "Begin TOTP enrollment and print the secret/URI",
+	},
 	args: { ...devArg },
 	async run({ args }) {
 		await run(args, async (ctx) => {
@@ -148,7 +154,10 @@ const statusCommand = defineCommand({
 });
 
 const disableCommand = defineCommand({
-	meta: { name: "disable", description: "Disable TOTP (requires password and a factor)" },
+	meta: {
+		name: "disable",
+		description: "Disable TOTP (requires password and a factor)",
+	},
 	args: {
 		...devArg,
 		password: { type: "string", description: "Account password" },
@@ -201,7 +210,9 @@ const resetCommand = defineCommand({
 			await xrpc(ctx, "POST", "gg.mk.experimental.adminResetTotp", {
 				password,
 			});
-			console.log(pc.green("TOTP cleared. Store a new enrollment after signing in."));
+			console.log(
+				pc.green("TOTP cleared. Store a new enrollment after signing in."),
+			);
 		});
 	},
 });

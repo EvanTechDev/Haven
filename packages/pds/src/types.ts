@@ -87,9 +87,8 @@ export interface PDSEnv {
 	 */
 	RELAYS?: string;
 	/**
-	 * Atproto spaces (alpha). Unset or anything but "true" disables every
-	 * space and memberspace route; they fall through to the proxy like any
-	 * unknown method.
+	 * Atproto spaces. Enabled by default (like the official PDS); set
+	 * "false" to disable every space and memberspace route.
 	 */
 	SPACES_ENABLED?: string;
 	/**
@@ -108,6 +107,24 @@ export interface PDSEnv {
 	SPACES_INDEX?: DurableObjectNamespace<SpaceIndexDurableObject>;
 	/** Account email address (optional, used by some clients) */
 	EMAIL?: string;
+	/** Password for the standard com.atproto.admin.* Basic-auth API. */
+	PDS_ADMIN_PASSWORD?: string;
+	/** Privacy policy URL advertised by describeServer. */
+	PRIVACY_POLICY_URL?: string;
+	/** Terms of service URL advertised by describeServer. */
+	TERMS_OF_SERVICE_URL?: string;
+	/** Contact email advertised by describeServer. */
+	CONTACT_EMAIL?: string;
+	/** From address for transactional email. */
+	EMAIL_FROM?: string;
+	/** Resend API key for transactional email delivery. */
+	RESEND_API_KEY?: string;
+	/** Generic transactional email API key (Resend-compatible). */
+	EMAIL_API_KEY?: string;
+	/** Base URL used in password reset links. */
+	PASSWORD_RESET_URL?: string;
+	/** Public app URL used in email links. */
+	APP_URL?: string;
 	/** Initial activation state for new accounts (default: true) */
 	INITIAL_ACTIVE?: string;
 	/**

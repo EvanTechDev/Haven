@@ -177,7 +177,10 @@ async function promptPassword(provided?: string): Promise<string> {
 }
 
 const createCommand = defineCommand({
-	meta: { name: "create", description: "Create an inactive tenant account (invite-gated)" },
+	meta: {
+		name: "create",
+		description: "Create an inactive tenant account (invite-gated)",
+	},
 	args: {
 		...commonArgs,
 		invite: { type: "string", description: "Invite token", required: true },
@@ -209,7 +212,10 @@ const createCommand = defineCommand({
 });
 
 const createDidWebCommand = defineCommand({
-	meta: { name: "create-did-web", description: "Create a did:web tenant account" },
+	meta: {
+		name: "create-did-web",
+		description: "Create a did:web tenant account",
+	},
 	args: {
 		...commonArgs,
 		invite: { type: "string", description: "Invite token", required: true },
@@ -219,20 +225,32 @@ const createDidWebCommand = defineCommand({
 	async run({ args }) {
 		await runAdmin(args, async (ctx) => {
 			const password = await promptPassword(args.password);
-			const data = await adminFetch(ctx, "POST", "/admin/accounts/create-did-web", {
-				body: { invite: args.invite, handle: args.handle, password },
-			});
+			const data = await adminFetch(
+				ctx,
+				"POST",
+				"/admin/accounts/create-did-web",
+				{
+					body: { invite: args.invite, handle: args.handle, password },
+				},
+			);
 			printJSON(data);
 		});
 	},
 });
 
 const migrateCommand = defineCommand({
-	meta: { name: "migrate", description: "Attach an existing did:plc account (invite-gated)" },
+	meta: {
+		name: "migrate",
+		description: "Attach an existing did:plc account (invite-gated)",
+	},
 	args: {
 		...commonArgs,
 		invite: { type: "string", description: "Invite token", required: true },
-		did: { type: "string", description: "Existing did:plc DID", required: true },
+		did: {
+			type: "string",
+			description: "Existing did:plc DID",
+			required: true,
+		},
 		handle: { type: "string", description: "Handle", required: true },
 		password: { type: "string", description: "Temporary password" },
 	},
@@ -266,7 +284,10 @@ const migrateCommand = defineCommand({
 });
 
 const verifyHandleCommand = defineCommand({
-	meta: { name: "verify-handle", description: "Verify DNS TXT and activate an account" },
+	meta: {
+		name: "verify-handle",
+		description: "Verify DNS TXT and activate an account",
+	},
 	args: {
 		...commonArgs,
 		did: { type: "string", description: "Account DID", required: true },
@@ -283,7 +304,10 @@ const verifyHandleCommand = defineCommand({
 });
 
 const resetPasswordCommand = defineCommand({
-	meta: { name: "reset-password", description: "Reset a tenant account password" },
+	meta: {
+		name: "reset-password",
+		description: "Reset a tenant account password",
+	},
 	args: {
 		...commonArgs,
 		did: { type: "string", description: "Account DID", required: true },
@@ -302,7 +326,10 @@ const resetPasswordCommand = defineCommand({
 });
 
 const resetTotpCommand = defineCommand({
-	meta: { name: "reset-totp", description: "Disable TOTP for a tenant account" },
+	meta: {
+		name: "reset-totp",
+		description: "Disable TOTP for a tenant account",
+	},
 	args: {
 		...commonArgs,
 		did: { type: "string", description: "Account DID", required: true },
@@ -319,7 +346,10 @@ const resetTotpCommand = defineCommand({
 });
 
 const takedownCommand = defineCommand({
-	meta: { name: "takedown", description: "Take down, suspend or restore an account" },
+	meta: {
+		name: "takedown",
+		description: "Take down, suspend or restore an account",
+	},
 	args: {
 		...commonArgs,
 		did: { type: "string", description: "Account DID", required: true },
@@ -381,7 +411,10 @@ const deleteCommand = defineCommand({
 });
 
 const firehoseResetCommand = defineCommand({
-	meta: { name: "firehose-reset", description: "Close all firehose WebSockets" },
+	meta: {
+		name: "firehose-reset",
+		description: "Close all firehose WebSockets",
+	},
 	args: {
 		...commonArgs,
 		yes: { type: "boolean", description: "Skip confirmation", default: false },
@@ -442,11 +475,18 @@ const publishKemCommand = defineCommand({
 });
 
 const updatePlcEndpointCommand = defineCommand({
-	meta: { name: "update-plc-endpoint", description: "Update a tenant's PLC PDS endpoint" },
+	meta: {
+		name: "update-plc-endpoint",
+		description: "Update a tenant's PLC PDS endpoint",
+	},
 	args: {
 		...commonArgs,
 		did: { type: "string", description: "Account DID", required: true },
-		endpoint: { type: "string", description: "New endpoint URL", required: true },
+		endpoint: {
+			type: "string",
+			description: "New endpoint URL",
+			required: true,
+		},
 	},
 	async run({ args }) {
 		await runAdmin(args, async (ctx) => {

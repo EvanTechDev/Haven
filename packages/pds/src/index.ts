@@ -76,6 +76,7 @@ import type { PDSEnv } from "./types";
 
 import { version } from "../package.json" with { type: "json" };
 import { isSpacesEnabled } from "./features.js";
+import { createParityRoutes } from "./parity-routes.js";
 
 // Cast env to PDSEnv for type safety
 const env = _env as PDSEnv;
@@ -558,10 +559,21 @@ if (env.MULTI_TENANT === "true") {
 		// credential to check against. Authenticated requests and login
 		// attempts for unknown tenants are rejected rather than falling
 		// back to any static worker-level credentials.
+		const parityAdminOrPublicPath =
+			c.req.path.startsWith("/xrpc/com.atproto.admin.") ||
+			c.req.path.startsWith("/xrpc/internal.pds.") ||
+			c.req.path.startsWith("/xrpc/com.atproto.temp.") ||
+			c.req.path.endsWith("/com.atproto.server.reserveSigningKey") ||
+			c.req.path.endsWith("/com.atproto.server.reserveKemKey") ||
+			c.req.path.endsWith("/com.atproto.server.requestPasswordReset") ||
+			c.req.path.endsWith("/com.atproto.server.resetPassword") ||
+			c.req.path.endsWith("/com.atproto.server.createInviteCode") ||
+			c.req.path.endsWith("/com.atproto.server.createInviteCodes");
 		if (
 			!tenantResolved &&
 			c.req.header("Authorization") &&
-			!c.req.path.endsWith("createAccount")
+			!c.req.path.endsWith("createAccount") &&
+			!parityAdminOrPublicPath
 		) {
 			return c.json(
 				{
@@ -1232,9 +1244,13 @@ app.post("/xrpc/com.atproto.server.deleteAccount", requireAuth, async (c) => {
 	const body = await c.req
 		.json<{ password?: unknown }>()
 		.catch(() => ({}) as { password?: unknown });
+	const storedPasswordHash = await getAccountDO(c.env)
+		.account()
+		.getPasswordHash();
+	const passwordHash = storedPasswordHash ?? c.env.PASSWORD_HASH;
 	if (
 		typeof body.password !== "string" ||
-		!(await bcryptCompare(body.password, c.env.PASSWORD_HASH))
+		!(await bcryptCompare(body.password, passwordHash))
 	) {
 		return c.json(
 			{
@@ -1316,16 +1332,18 @@ app.post("/xrpc/gg.mk.experimental.adminResetTotp", requireAuth, async (c) => {
 	const body = await c.req
 		.json<{ password?: unknown }>()
 		.catch(() => ({}) as { password?: unknown });
+	const accountDO = getAccountDO(c.env);
+	const storedPasswordHash = await accountDO.account().getPasswordHash();
+	const passwordHash = storedPasswordHash ?? c.env.PASSWORD_HASH;
 	if (
 		typeof body.password !== "string" ||
-		!(await bcryptCompare(body.password, c.env.PASSWORD_HASH))
+		!(await bcryptCompare(body.password, passwordHash))
 	) {
 		return c.json(
 			{ error: "AuthenticationRequired", message: "Invalid password" },
 			401,
 		);
 	}
-	const accountDO = getAccountDO(c.env);
 	await accountDO.account().clearTotp();
 	return c.json({ enabled: false });
 });
@@ -1696,6 +1714,8 @@ app.get("/xrpc/app.bsky.feed.getFeed", (c) =>
 app.post("/xrpc/com.atproto.moderation.createReport", (c) =>
 	handleCreateReportProxy(c, didResolver, getKeypair),
 );
+
+app.route("/", createParityRoutes() as unknown as Hono<{ Bindings: PDSEnv }>);
 
 // Proxy unhandled XRPC requests to services specified via atproto-proxy header
 // or fall back to Bluesky services for backward compatibility
