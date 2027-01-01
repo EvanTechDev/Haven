@@ -30,6 +30,7 @@ import {
 import { pokeRelaysIfUnheard } from "../relay.js";
 import { promoteUploadedSpaceBlob } from "../spaces.js";
 import { getHandle } from "./identity.js";
+import { isSpacesEnabled } from "../features.js";
 
 /**
  * Promote any staged blobs referenced by the given records to their public
@@ -801,7 +802,7 @@ export async function uploadBlob(
 	}
 	// Imported space blobs may need promotion; keep this off the normal
 	// (non-Spaces) upload path and off the response critical path.
-	if (c.env.SPACES_ENABLED === "true") {
+	if (isSpacesEnabled(c.env)) {
 		const promote = promoteUploadedSpaceBlob(c.env, blobRef.ref.$link).catch(
 			(err) => console.error("Space blob promotion failed:", err),
 		);

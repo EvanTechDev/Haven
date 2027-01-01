@@ -5,7 +5,8 @@
  * account-specific pieces: the concrete Durable Object classes, the host
  * adapter (operator identity, DID resolution, session auth, record
  * validation), and the user's-PDS role endpoint getDelegationToken.
- * Everything mounts behind the SPACES_ENABLED flag.
+ * Everything mounts whenever Spaces are enabled (on by default; set
+ * SPACES_ENABLED="false" to disable).
  */
 
 import { Hono } from "hono";
@@ -40,6 +41,7 @@ import { InvalidRecordError, validator } from "./validation.js";
 import { DidResolver } from "./did-resolver.js";
 import type { PDSEnv } from "./types.js";
 import { resolveTenant } from "./tenant-admin.js";
+import { isSpacesEnabled } from "./features.js";
 
 /**
  * The account's space DO: host identity comes from the PDS environment.
@@ -161,7 +163,7 @@ export async function promoteUploadedSpaceBlob(
 	// round trip or promote plaintext blobs into a space prefix; pending
 	// claims remain queued until Spaces are enabled with a key.
 	if (
-		env.SPACES_ENABLED !== "true" ||
+		!isSpacesEnabled(env) ||
 		!env.SPACES_INDEX ||
 		!env.BLOBS ||
 		!env.SPACES_KEM_KEY
@@ -205,7 +207,7 @@ export function createSpacesUnavailableApp(): Hono {
 			{
 				error: "ServiceUnavailable",
 				message:
-					"SPACES_ENABLED is set but the SPACES / SPACES_INDEX Durable Object bindings are missing. Add them to wrangler.jsonc (migration v2).",
+					"Spaces are enabled but the SPACES / SPACES_INDEX Durable Object bindings are missing. Add them to wrangler.jsonc (migration v2) or set SPACES_ENABLED=false.",
 			},
 			503,
 		);
@@ -708,7 +710,7 @@ export function createSpacesAdminApp(deps: SpacesAppDeps): Hono {
 			}),
 		);
 		return c.json({
-			enabled: env.SPACES_ENABLED === "true",
+			enabled: isSpacesEnabled(env),
 			schemaVersion: SPACE_SCHEMA_VERSION,
 			kem: {
 				configured: Boolean(env.SPACES_KEM_KEY),

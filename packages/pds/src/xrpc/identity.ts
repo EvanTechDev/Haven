@@ -32,6 +32,7 @@ import {
 	createMigrationToken,
 	validateMigrationToken,
 } from "../migration-token";
+import { isSpacesEnabled } from "../features.js";
 import {
 	getLatestPlcOperation,
 	PLC_DIRECTORY,
@@ -150,7 +151,7 @@ export function buildDidDocument(env: PDSEnv, handle: string) {
 			// The space host is #atproto_pds and space tokens are signed with
 			// #atproto, like any other account, so this is the only spaces
 			// entry.
-			...(env.SPACES_ENABLED === "true" && env.SPACES_KEM_KEY_PUBLIC
+			...(isSpacesEnabled(env) && env.SPACES_KEM_KEY_PUBLIC
 				? [
 						{
 							id: `${env.DID}#atproto_kem`,

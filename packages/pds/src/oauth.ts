@@ -31,6 +31,7 @@ import {
 	verifyPasskeyAuthentication,
 	type AuthenticationResponseJSON,
 } from "./passkey";
+import { isSpacesEnabled } from "./features.js";
 import {
 	oauthStorageForTenant,
 	unindexOAuthTokens,
@@ -199,7 +200,7 @@ export function getProvider(env: PDSEnv): ATProtoOAuthProvider {
 				? getNetworkPermissionSetResolver()
 				: createCachedPermissionSetResolver(accountDO, env.DID),
 		// space: scopes parse and grant only when the spaces alpha is on.
-		spacesEnabled: env.SPACES_ENABLED === "true",
+		spacesEnabled: isSpacesEnabled(env),
 	});
 }
 

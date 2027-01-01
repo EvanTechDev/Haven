@@ -119,11 +119,11 @@ Set `MULTI_TENANT` to `"true"` to enable invite-managed tenant accounts. Require
 
 ## Spaces variables and bindings
 
-Enable Spaces only with `SPACES_ENABLED="true"`, both `SPACES` and `SPACES_INDEX` bindings, the `SpaceDurableObject`/`SpaceIndexDurableObject` exports and the `v2` migration. `SPACES_KEM_KEY` (secret, P-256 private key hex) and `SPACES_KEM_KEY_PUBLIC` (multibase public half) configure the `#atproto_kem` verification method; in multi-tenant mode these are provisioned per tenant.
+Spaces are enabled by default (like the official PDS) when both `SPACES` and `SPACES_INDEX` bindings, the `SpaceDurableObject`/`SpaceIndexDurableObject` exports and the `v2` migration are present; set `SPACES_ENABLED="false"` to disable them explicitly. `SPACES_KEM_KEY` (secret, P-256 private key hex) and `SPACES_KEM_KEY_PUBLIC` (multibase public half) configure the `#atproto_kem` verification method and encryption-at-rest key; in multi-tenant mode these are provisioned per tenant. Run `pds spaces kem` if you have not configured them yet.
 
 | Name                    | Kind    | Description                                                                                                                                                                          |
 | ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SPACES_ENABLED`        | var     | `"true"` registers space and memberspace XRPC routes.                                                                                                                                |
+| `SPACES_ENABLED`        | var     | Spaces are enabled by default when the Spaces bindings exist (matching the official PDS); set `"false"` to disable them explicitly.                                                  |
 | `SPACES`                | binding | `SpaceDurableObject` namespace (one per space URI/tenant).                                                                                                                           |
 | `SPACES_INDEX`          | binding | `SpaceIndexDurableObject` namespace.                                                                                                                                                 |
 | `SPACES_KEM_KEY`        | secret  | Tenant/account Spaces MAC key; also derives the per-space AES-256-GCM encryption-at-rest key (HKDF-SHA256). Back it up: losing it makes encrypted space records/blobs unrecoverable. |

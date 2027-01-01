@@ -151,28 +151,28 @@ Add `--dev` to target your local development server instead of production.
 
 ### Public Variables (wrangler.jsonc)
 
-| Variable             | Description                             |
-| -------------------- | --------------------------------------- |
-| `PDS_HOSTNAME`       | Public hostname (e.g., pds.example.com) |
-| `DID`                | Account DID                             |
-| `HANDLE`             | Account handle                          |
-| `SIGNING_KEY_PUBLIC` | Public key for DID document             |
-| `MULTI_TENANT`       | Set `"true"` for invite-managed multi-tenant mode |
-| `DATA_LOCATION`      | Durable Object placement hint (`auto`, `eu`, etc.) |
-| `SPACES_ENABLED`     | Set `"true"` to enable the Spaces alpha |
-| `HANDLE_DOMAINS`     | Comma-separated tenant handle suffixes (optional) |
+| Variable             | Description                                             |
+| -------------------- | ------------------------------------------------------- |
+| `PDS_HOSTNAME`       | Public hostname (e.g., pds.example.com)                 |
+| `DID`                | Account DID                                             |
+| `HANDLE`             | Account handle                                          |
+| `SIGNING_KEY_PUBLIC` | Public key for DID document                             |
+| `MULTI_TENANT`       | Set `"true"` for invite-managed multi-tenant mode       |
+| `DATA_LOCATION`      | Durable Object placement hint (`auto`, `eu`, etc.)      |
+| `SPACES_ENABLED`     | Spaces are on by default; set `"false"` to disable them |
+| `HANDLE_DOMAINS`     | Comma-separated tenant handle suffixes (optional)       |
 
 ### Secrets (.dev.vars or Cloudflare)
 
-| Variable        | Description                           |
-| --------------- | ------------------------------------- |
-| `AUTH_TOKEN`    | Bearer token for API write operations |
-| `SIGNING_KEY`   | Private signing key                   |
-| `JWT_SECRET`    | Secret for session tokens             |
-| `PASSWORD_HASH` | Bcrypt hash of the account password   |
-| `ADMIN_TOKEN`   | Multi-tenant admin bearer token (32+ chars) |
-| `ACCOUNT_ENCRYPTION_KEY` | Multi-tenant credential encryption key (32+ chars) |
-| `SPACES_KEM_KEY` / `SPACES_KEM_KEY_PUBLIC` | Spaces MAC keypair (when Spaces enabled) |
+| Variable                                   | Description                                        |
+| ------------------------------------------ | -------------------------------------------------- |
+| `AUTH_TOKEN`                               | Bearer token for API write operations              |
+| `SIGNING_KEY`                              | Private signing key                                |
+| `JWT_SECRET`                               | Secret for session tokens                          |
+| `PASSWORD_HASH`                            | Bcrypt hash of the account password                |
+| `ADMIN_TOKEN`                              | Multi-tenant admin bearer token (32+ chars)        |
+| `ACCOUNT_ENCRYPTION_KEY`                   | Multi-tenant credential encryption key (32+ chars) |
+| `SPACES_KEM_KEY` / `SPACES_KEM_KEY_PUBLIC` | Spaces MAC keypair (when Spaces enabled)           |
 
 ## Handle Verification
 

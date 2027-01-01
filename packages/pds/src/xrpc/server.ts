@@ -33,6 +33,7 @@ import { openTenantData, sealTenantData } from "../tenant-crypto";
 import { blobQuotaBytes, blobUploadLimitBytes } from "../http-body";
 import { handleDomains } from "../handle-policy";
 import { isDid, isNsid } from "@atcute/lexicons/syntax";
+import { isSpacesEnabled } from "../features.js";
 
 /**
  * Generate an AT Protocol app password in the format xxxx-xxxx-xxxx-xxxx.
@@ -902,7 +903,7 @@ export async function createAppPassword(
 		}
 		try {
 			parseScope(body.scope, {
-				allowSpaceScopes: c.env.SPACES_ENABLED === "true",
+				allowSpaceScopes: isSpacesEnabled(c.env),
 			});
 		} catch (err) {
 			return c.json(

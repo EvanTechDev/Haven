@@ -75,6 +75,7 @@ import {
 import type { PDSEnv } from "./types";
 
 import { version } from "../package.json" with { type: "json" };
+import { isSpacesEnabled } from "./features.js";
 
 // Cast env to PDSEnv for type safety
 const env = _env as PDSEnv;
@@ -508,7 +509,7 @@ if (env.MULTI_TENANT === "true") {
 					SPACES_KEM_KEY_PUBLIC: tenant.config.spacesKemKeyPublic,
 				};
 				if (
-					c.env.SPACES_ENABLED === "true" &&
+					isSpacesEnabled(c.env) &&
 					!tenant.config.spacesKemKey &&
 					tenant.config.enabled
 				) {
@@ -651,8 +652,12 @@ function jwtIdentity(token: string): string | null {
 // Admin console (static shell + API overview). The shell and assets are
 // public but contain no secrets; all management APIs authenticate with
 // the admin token or tenant session.
-app.get("/admin", (c) => c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS));
-app.get("/admin/", (c) => c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS));
+app.get("/admin", (c) =>
+	c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS),
+);
+app.get("/admin/", (c) =>
+	c.html(ADMIN_DASHBOARD_HTML, 200, ADMIN_DASHBOARD_HEADERS),
+);
 app.get("/admin/assets/style.css", (c) =>
 	c.body(ADMIN_DASHBOARD_CSS, 200, {
 		"Content-Type": "text/css; charset=utf-8",
@@ -688,7 +693,9 @@ app.get("/admin/overview", async (c) => {
 	let status = "ok";
 	if (multiTenant && c.env.TENANTS) {
 		try {
-			const directory = c.env.TENANTS.get(c.env.TENANTS.idFromName("directory"));
+			const directory = c.env.TENANTS.get(
+				c.env.TENANTS.idFromName("directory"),
+			);
 			const list = await directory.listAccounts();
 			accounts = list.length;
 			enabledAccounts = list.filter((account) => account.enabled).length;
@@ -707,7 +714,7 @@ app.get("/admin/overview", async (c) => {
 			status,
 			version: `cirrus ${version}`,
 			multiTenant,
-			spacesEnabled: c.env.SPACES_ENABLED === "true",
+			spacesEnabled: isSpacesEnabled(c.env),
 			spacesConfigured: Boolean(c.env.SPACES && c.env.SPACES_INDEX),
 			bindings,
 			...(accounts !== undefined ? { accounts, enabledAccounts } : {}),
@@ -837,7 +844,7 @@ app.get("/status", async (c) => {
 			handle: await identity.getHandle(c.env, getAccountDO(c.env)),
 			did: c.env.DID,
 			version,
-			spacesEnabled: c.env.SPACES_ENABLED === "true",
+			spacesEnabled: isSpacesEnabled(c.env),
 		}),
 	);
 });
@@ -1563,7 +1570,7 @@ app.route("/", oauthApp);
 // evaluates this scope with vars visible but Durable Object bindings not
 // yet materialized, and a real misconfiguration should degrade spaces to
 // 503s rather than fail worker startup.
-if (env.SPACES_ENABLED === "true") {
+if (isSpacesEnabled(env)) {
 	if (env.SPACES && env.SPACES_INDEX) {
 		// Build the spaces app per tenant DID (cached): operator identity,
 		// signing/KEM keys and the space index are all tenant-scoped.
@@ -1612,7 +1619,7 @@ if (env.SPACES_ENABLED === "true") {
 		});
 	} else {
 		console.error(
-			"SPACES_ENABLED is set but the SPACES / SPACES_INDEX Durable Object bindings are missing. Space endpoints will return 503.",
+			"Spaces are enabled but the SPACES / SPACES_INDEX Durable Object bindings are missing. Space endpoints will return 503.",
 		);
 		app.route("/", createSpacesUnavailableApp());
 	}
