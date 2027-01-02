@@ -18,7 +18,7 @@ import type {
 	PermissionSetResolver,
 } from "@getcirrus/oauth-provider";
 import { PlcFallbackDidDocumentResolver } from "./plc-fallback-resolver.js";
-import { compare } from "bcryptjs";
+import { verifyPasswordHash } from "./password";
 import type { PDSEnv } from "./types";
 import type { AccountDurableObject } from "./account-do";
 import { getHandle } from "./xrpc/identity";
@@ -32,6 +32,14 @@ import {
 	oauthStorageForTenant,
 	unindexOAuthTokens,
 } from "./tenant-token-index";
+import {
+	createWebSession,
+	rememberedAccounts,
+	revokeWebSession,
+	selectRememberedAccount,
+} from "./web-session";
+import { resolveTenant } from "./tenant-admin";
+import { createAccessToken, createRefreshToken } from "./session";
 
 /**
  * Build a network-backed permission-set resolver. Constructed once per
@@ -138,7 +146,7 @@ export function getProvider(env: PDSEnv): ATProtoOAuthProvider {
 			const storedPasswordHash = await accountDO.account().getPasswordHash();
 			const passwordHash = storedPasswordHash ?? env.PASSWORD_HASH;
 			if (!env.DID || !passwordHash) return null;
-			const valid = await compare(password, passwordHash);
+			const valid = await verifyPasswordHash(password, passwordHash);
 			if (!valid) return null;
 			// TOTP second factor, same rule as createSession. Throwing
 			// surfaces a precise message on the consent page instead of
@@ -161,6 +169,25 @@ export function getProvider(env: PDSEnv): ATProtoOAuthProvider {
 				handle: await getHandle(env, accountDO),
 			};
 		},
+		// 7-day remembered browser sign-in (see web-session.ts). The
+		// current user only counts when it is this tenant: authorize
+		// runs against the tenant resolved from login_hint or cookie.
+		getCurrentUser: async (request: Request) => {
+			if (!env.DID) return null;
+			const accounts = await rememberedAccounts(env, request).catch(() => []);
+			const match = accounts.find((account) => account.did === env.DID);
+			return match ? { sub: match.did, handle: match.handle } : null;
+		},
+		getRememberedUsers: async (request: Request) => {
+			const accounts = await rememberedAccounts(env, request).catch(() => []);
+			return accounts.map((account) => ({
+				sub: account.did,
+				handle: account.handle,
+			}));
+		},
+		onUserAuthenticated: async (user, request: Request) =>
+			createWebSession(env, request, user.sub, user.handle).catch(() => null),
+		selectAccountUrl: "/oauth/select-account",
 		// Passkey authentication options
 		getPasskeyOptions: async (): Promise<Record<string, unknown> | null> => {
 			if (!env.DID) return null;
@@ -392,6 +419,113 @@ export function createOAuthApp(
 
 		// Always return success (per RFC 7009)
 		return c.json({});
+	});
+
+	// Account picker: move the chosen remembered account to the front
+	// of the cookie, then return to the authorize page, where tenant
+	// resolution picks it up. SameSite=Lax keeps cross-site POSTs from
+	// carrying the cookie, so this cannot be driven by another site.
+	oauth.post("/oauth/select-account", async (c) => {
+		const form = await c.req.formData().catch(() => null);
+		const did = form?.get("did");
+		const returnTo = form?.get("return_to");
+		if (typeof did !== "string") return c.text("Missing did", 400);
+		const cookie = await selectRememberedAccount(c.env, c.req.raw, did);
+		if (!cookie) return c.text("Unknown remembered account", 400);
+		const target =
+			typeof returnTo === "string" && returnTo.startsWith("/oauth/authorize")
+				? returnTo
+				: "/account";
+		return new Response(null, {
+			status: 302,
+			headers: { Location: target, "Set-Cookie": cookie },
+		});
+	});
+
+	// Account portal session: who this browser is remembered as.
+	oauth.get("/account/session", async (c) => {
+		const accounts = await rememberedAccounts(c.env, c.req.raw).catch(() => []);
+		return c.json({
+			accounts: accounts.map((account) => ({
+				did: account.did,
+				handle: account.handle,
+				expiresAt: account.expiresAt,
+			})),
+		});
+	});
+
+	oauth.post("/account/session/logout", async (c) => {
+		const body = await c.req
+			.json<{ did?: string }>()
+			.catch(() => ({}) as { did?: string });
+		const cookie = await revokeWebSession(c.env, c.req.raw, body.did);
+		const response = c.json({});
+		response.headers.append("Set-Cookie", cookie);
+		return response;
+	});
+
+	// Mint portal API tokens from the remembered browser session, so
+	// /account opens signed in for 7 days without a password.
+	oauth.post("/account/session/token", async (c) => {
+		const accounts = await rememberedAccounts(c.env, c.req.raw).catch(() => []);
+		const current = accounts[0];
+		if (!current) {
+			return c.json(
+				{ error: "AuthenticationRequired", message: "Not signed in" },
+				401,
+			);
+		}
+		const tenant = await resolveTenant(c.env, current.did).catch(() => null);
+		if (!tenant) {
+			return c.json(
+				{ error: "AuthenticationRequired", message: "Unknown account" },
+				401,
+			);
+		}
+		const tenantEnv: PDSEnv = {
+			...c.env,
+			DID: tenant.did,
+			HANDLE: tenant.handle,
+			JWT_SECRET: tenant.config.jwtSecret,
+			SIGNING_KEY: tenant.config.signingKey,
+		};
+		const accountDO = getAccountDO(tenantEnv);
+		await accountDO.configureAccount({
+			did: tenant.did,
+			signingKey: tenant.config.signingKey,
+		});
+		const serviceDid = `did:web:${c.env.PDS_HOSTNAME}`;
+		const sid = crypto.randomUUID();
+		const accessJti = crypto.randomUUID();
+		const refreshJti = crypto.randomUUID();
+		const accessJwt = await createAccessToken(
+			tenant.config.jwtSecret,
+			tenant.did,
+			serviceDid,
+			{ sessionId: sid, jti: accessJti },
+		);
+		const refreshJwt = await createRefreshToken(
+			tenant.config.jwtSecret,
+			tenant.did,
+			serviceDid,
+			{ sessionId: sid, jti: refreshJti },
+		);
+		const now = Date.now();
+		await accountDO.account().recordSessionTokens([
+			{ jti: accessJti, sid, kind: "access", expiresAt: now + 120 * 60_000 },
+			{
+				jti: refreshJti,
+				sid,
+				kind: "refresh",
+				expiresAt: now + 90 * 24 * 60 * 60_000,
+			},
+		]);
+		return c.json({
+			accessJwt,
+			refreshJwt,
+			handle: tenant.handle,
+			did: tenant.did,
+		});
 	});
 
 	return oauth;

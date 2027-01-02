@@ -5,7 +5,7 @@
  *
  * Flow:
  * 1. New PDS calls requestPlcOperationSignature (after user authenticates)
- * 2. We generate a migration token (stateless HMAC)
+ * 2. We generate a short XXXXX-XXXXX code, stored hashed
  * 3. User runs `pds migrate-token` CLI to get the token
  * 4. User enters token into new PDS
  * 5. New PDS calls signPlcOperation with token + new endpoint/key
@@ -27,16 +27,21 @@ import {
 	requireIdentityControl,
 } from "../middleware/auth";
 import { validateClaimableHandle } from "../handle-policy";
-import { syncTenantHandle } from "../tenant-admin";
 import {
-	createMigrationToken,
-	validateMigrationToken,
-} from "../migration-token";
+	clearPendingPlcOperation,
+	resolveLatestPlcOperation,
+	storeLastPlcOperation,
+	storePendingPlcOperation,
+	syncTenantHandle,
+} from "../tenant-admin";
+import { validateMigrationToken } from "../migration-token";
+import { generateUserCode, hashUserCode, normalizeUserCode } from "../codes";
 import { isSpacesEnabled } from "../features.js";
+import { sendBrandedEmail } from "../email";
 import {
 	getLatestPlcOperation,
-	PLC_DIRECTORY,
-	plcSubmitHeaders,
+	PlcDirectoryError,
+	submitPlcOperation as submitPlcOperationToDirectory,
 	signOperation,
 	type PlcOperationChanges,
 	type SignedPlcOperation,
@@ -71,6 +76,26 @@ export function getHandle(
 	accountDO: DurableObjectStub<AccountDurableObject>,
 ): Promise<string> {
 	return accountDO.account().getHandle(env.HANDLE);
+}
+
+const PLC_TOKEN_TTL_MS = 15 * 60 * 1000;
+
+/** Mint a PLC signature code and store its hash on the account. */
+async function mintPlcToken(
+	c: Context<AuthedAppEnv>,
+	accountDO: DurableObjectStub<AccountDurableObject>,
+): Promise<string> {
+	const token = generateUserCode();
+	await accountDO
+		.account()
+		.putEmailToken(
+			await hashUserCode(token),
+			"plc_operation",
+			c.env.DID,
+			"",
+			Date.now() + PLC_TOKEN_TTL_MS,
+		);
+	return token;
 }
 
 /**
@@ -212,20 +237,48 @@ export async function getRecommendedDidCredentials(
 /**
  * Request a PLC operation signature for outbound migration.
  *
- * In Bluesky's implementation, this sends an email with a token.
- * In Cirrus, we're single-user with no email, so we just return success.
- * The user gets the token via `pds migrate-token` CLI.
+ * Like the reference PDS, this emails a short-lived token to the
+ * account's email address when a mail provider (Resend) is
+ * configured. Without one no email can be sent; the token is then
+ * available via the `pds migrate-token` CLI or, in multi-tenant
+ * mode, from the operator via GET /admin/accounts/plc-token.
+ * Migration clients wait for the email either way, so success is
+ * returned in both cases.
  *
  * Endpoint: POST com.atproto.identity.requestPlcOperationSignature
  */
 export async function requestPlcOperationSignature(
 	c: Context<AuthedAppEnv>,
+	accountDO?: DurableObjectStub<AccountDurableObject>,
 ): Promise<Response> {
 	const forbidden = requireIdentityControl(c);
 	if (forbidden) return forbidden;
-	// For Cirrus, we don't send emails - the user gets the token via CLI.
-	// Just return success to indicate the request was accepted.
-	// The token is generated on-demand when the user runs `pds migrate-token`.
+	if (accountDO && (c.env.RESEND_API_KEY || c.env.EMAIL_API_KEY)) {
+		const email =
+			(await accountDO
+				.account()
+				.getEmail()
+				.catch(() => null)) ??
+			c.env.EMAIL ??
+			null;
+		if (email) {
+			const token = await mintPlcToken(c, accountDO);
+			await sendBrandedEmail(
+				c.env,
+				email,
+				"PLC operation signature token",
+				[
+					`A PLC operation signature was requested for your account (${c.env.HANDLE}) on ${c.env.PDS_HOSTNAME}.`,
+					"",
+					"Enter this token in the migration tool to authorize moving your identity:",
+					"",
+					token,
+					"",
+					"The token expires in 15 minutes. If you did not request this, ignore this email.",
+				].join("\n"),
+			).catch((error) => console.error("PLC token email failed:", error));
+		}
+	}
 	return new Response(null, { status: 200 });
 }
 
@@ -242,6 +295,7 @@ export async function requestPlcOperationSignature(
  */
 export async function signPlcOperation(
 	c: Context<AuthedAppEnv>,
+	accountDO?: DurableObjectStub<AccountDurableObject>,
 ): Promise<Response> {
 	const forbidden = requireIdentityControl(c);
 	if (forbidden) return forbidden;
@@ -262,12 +316,21 @@ export async function signPlcOperation(
 		);
 	}
 
-	// Validate the migration token
-	const payload = await validateMigrationToken(
-		token,
-		c.env.DID,
-		c.env.JWT_SECRET,
-	);
+	// Validate the code: server-stored XXXXX-XXXXX first, legacy
+	// stateless HMAC tokens (issued before the format change) until
+	// they expire.
+	const consumed = accountDO
+		? await accountDO
+				.account()
+				.consumeEmailToken(
+					await hashUserCode(normalizeUserCode(token)),
+					"plc_operation",
+				)
+		: null;
+	const payload =
+		consumed?.did === c.env.DID
+			? { did: c.env.DID }
+			: await validateMigrationToken(token, c.env.DID, c.env.JWT_SECRET);
 
 	if (!payload) {
 		return c.json(
@@ -279,8 +342,15 @@ export async function signPlcOperation(
 		);
 	}
 
-	// Get current PLC state to build the update
-	const currentOp = await getLatestPlcOperation(c.env.DID);
+	// Get current PLC state to build the update. In multi-tenant mode
+	// this falls back to the last operation cached in the tenant
+	// config when plc.directory is blocked from the Worker (a
+	// Slingshot mini-doc has no prev CID or rotation keys to build
+	// from); single-tenant fetches the directory directly.
+	const currentOp =
+		c.env.MULTI_TENANT === "true"
+			? await resolveLatestPlcOperation(c.env, c.env.DID)
+			: await getLatestPlcOperation(c.env.DID);
 	if (!currentOp || currentOp.operation.type !== "plc_operation") {
 		return c.json(
 			{
@@ -348,25 +418,53 @@ export async function submitPlcOperation(
 		);
 	}
 
-	const res = await fetch(`${PLC_DIRECTORY}/${c.env.DID}`, {
-		method: "POST",
-		headers: plcSubmitHeaders(operation),
-		body: JSON.stringify(operation),
-	});
-
-	if (!res.ok) {
-		console.error(
-			"PLC submit failed:",
-			res.status,
-			await res.text().catch(() => ""),
-		);
+	try {
+		// Shared submitter: retries transient failures and only treats
+		// a plain-text "OK" body as success. Worker egress to
+		// plc.directory is regularly blocked by its Cloudflare front
+		// (525s and 200 block pages), which a single fetch here used
+		// to report as "PLC directory rejected the operation".
+		await submitPlcOperationToDirectory(c.env.DID, operation);
+	} catch (error) {
+		console.error("PLC submit failed:", error);
+		// A transient failure (525 from plc.directory's Cloudflare
+		// front to Worker egress, rate limit, network) says nothing
+		// about the operation: it is signed and stays valid. Retain
+		// it as pending and report success so the migration client
+		// proceeds to activateAccount instead of wedging on the last
+		// step; the operator's external submitter (GET
+		// /admin/plc-pending) lands it from a network the directory
+		// accepts, then confirms via
+		// POST /admin/accounts/plc-pending/confirm. Only a genuine
+		// directory rejection (bad signature, stale prev) is an
+		// error the caller must see.
+		if (
+			c.env.MULTI_TENANT === "true" &&
+			error instanceof PlcDirectoryError &&
+			error.transient
+		) {
+			try {
+				await storePendingPlcOperation(c.env, c.env.DID, operation);
+				return new Response(null, { status: 200 });
+			} catch (storeError) {
+				console.error("Retaining PLC operation failed:", storeError);
+			}
+		}
 		return c.json(
 			{
 				error: "PlcDirectoryError",
-				message: "PLC directory rejected the operation",
+				message: `PLC directory rejected the operation: ${
+					error instanceof Error ? error.message : String(error)
+				}`,
 			},
 			502,
 		);
+	}
+	if (c.env.MULTI_TENANT === "true") {
+		// Cache the landed operation so the next signPlcOperation has
+		// its prev CID even if plc.directory is unreachable then.
+		await storeLastPlcOperation(c.env, c.env.DID, operation).catch(() => {});
+		await clearPendingPlcOperation(c.env, c.env.DID).catch(() => {});
 	}
 
 	return new Response(null, { status: 200 });
@@ -459,7 +557,10 @@ async function updatePlcHandle(
 	c: Context<AuthedAppEnv>,
 	handle: string,
 ): Promise<Response | null> {
-	const current = await getLatestPlcOperation(c.env.DID);
+	const current =
+		c.env.MULTI_TENANT === "true"
+			? await resolveLatestPlcOperation(c.env, c.env.DID)
+			: await getLatestPlcOperation(c.env.DID);
 	if (!current || current.operation.type !== "plc_operation") {
 		return c.json(
 			{
@@ -509,24 +610,30 @@ async function updatePlcHandle(
 		keypair,
 	);
 
-	const res = await fetch(`${PLC_DIRECTORY}/${c.env.DID}`, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(signedOp),
-	});
-
-	if (!res.ok) {
-		const message = await res.text();
-		return new Response(
-			JSON.stringify({
-				error: "PlcDirectoryError",
-				message: message || `PLC directory responded with ${res.status}`,
-			}),
+	try {
+		// Shared submitter: retries, plain-text "OK" confirmation, and
+		// already-landed detection, instead of one bare fetch into
+		// plc.directory's Cloudflare front.
+		await submitPlcOperationToDirectory(c.env.DID, signedOp);
+	} catch (error) {
+		if (c.env.MULTI_TENANT === "true") {
+			await storePendingPlcOperation(c.env, c.env.DID, signedOp).catch(
+				() => {},
+			);
+		}
+		return c.json(
 			{
-				status: res.status,
-				headers: { "Content-Type": "application/json" },
+				error: "PlcDirectoryError",
+				message:
+					error instanceof Error
+						? error.message
+						: "PLC directory submission failed",
 			},
+			502,
 		);
+	}
+	if (c.env.MULTI_TENANT === "true") {
+		await storeLastPlcOperation(c.env, c.env.DID, signedOp).catch(() => {});
 	}
 
 	return null;
@@ -543,10 +650,11 @@ async function updatePlcHandle(
  */
 export async function getMigrationToken(
 	c: Context<AuthedAppEnv>,
+	accountDO: DurableObjectStub<AccountDurableObject>,
 ): Promise<Response> {
 	const forbidden = requireIdentityControl(c);
 	if (forbidden) return forbidden;
 
-	const token = await createMigrationToken(c.env.DID, c.env.JWT_SECRET);
+	const token = await mintPlcToken(c, accountDO);
 	return c.json({ token });
 }

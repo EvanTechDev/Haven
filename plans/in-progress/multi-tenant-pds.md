@@ -61,6 +61,12 @@ authentication, OAuth state, signing material, and blob ownership.
 - New-account onboarding with DNS TXT handle verification before activation.
 - Existing `did:plc` migration preparation, source-PDS identity update, CAR
   migration and account activation through the existing CLI.
+- Standard inbound migration via `createAccount` with an existing `did`
+  plus a service-auth JWT from the current PDS (audience
+  `did:web:<PDS hostname>`, lxm-bound): binds the existing DID
+  migration-pending/deactivated for importRepo + PLC move +
+  activateAccount, instead of minting a new DID. `plcOp` in
+  createAccount is rejected explicitly.
 - Tenant lookup for session JWTs, static account tokens, OAuth access/refresh
   tokens, repo identifiers, login identifiers and passkey registration tokens.
 - Per-DID account routing, repo list aggregation and R2 blob namespace

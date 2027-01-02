@@ -1,6 +1,9 @@
 import { Hono } from "hono";
-import { hash as bcryptHash } from "bcryptjs";
-import { P256Keypair, Secp256k1Keypair } from "@atproto/crypto";
+import {
+	P256Keypair,
+	Secp256k1Keypair,
+	verifySignature,
+} from "@atproto/crypto";
 import { isDid, isHandle } from "@atcute/lexicons/syntax";
 import type { PDSEnv } from "./types";
 import type { TenantDirectoryDurableObject } from "./tenant-directory";
@@ -14,11 +17,24 @@ import { unindexOAuthTokens } from "./tenant-token-index";
 import {
 	createPlcIdentity,
 	getLatestPlcOperation,
+	plcOperationCid,
 	signOperation,
 	submitPlcOperation,
+	type PlcAuditLog,
 	type SignedPlcOperation,
 } from "./plc";
 import { tokenDigest } from "./tenant-token-index";
+import { generateUserCode, hashUserCode, normalizeUserCode } from "./codes";
+import {
+	invalidateDidDocumentCache,
+	PlcFallbackDidDocumentResolver,
+	resolveViaSlingshot,
+} from "./plc-fallback-resolver";
+import {
+	hashPassword,
+	passwordValidationError,
+	validPassword,
+} from "./password";
 
 export { tokenDigest };
 
@@ -45,14 +61,6 @@ export function isAdmin(request: Request, env: PDSEnv): boolean {
 		difference |= token.charCodeAt(index) ^ env.ADMIN_TOKEN.charCodeAt(index);
 	}
 	return difference === 0;
-}
-
-function validPassword(password: unknown): password is string {
-	return (
-		typeof password === "string" &&
-		password.length >= 12 &&
-		new TextEncoder().encode(password).length <= 72
-	);
 }
 
 export async function generateSpacesKem(): Promise<{
@@ -91,9 +99,13 @@ export type CreateTenantResult =
  * com.atproto.server.createAccount endpoint.
  *
  * The recovery key is returned to the caller exactly once and is never
- * stored. If PLC submission fails the account is stored disabled and
- * the signed genesis operation is returned so it can be submitted from
- * elsewhere; the account can then be activated by handle verification.
+ * stored. The signed genesis operation is stored in the sealed tenant
+ * config until PLC submission succeeds, so a failed submission (e.g.
+ * plc.directory unreachable from the Worker) can be retried or exported
+ * by an administrator instead of stranding the disabled account. If
+ * submission fails the account is stored disabled and the operation is
+ * also returned so it can be submitted from elsewhere; the account can
+ * then be activated by handle verification.
  */
 export async function createTenantAccount(
 	env: PDSEnv,
@@ -114,7 +126,7 @@ export async function createTenantAccount(
 		};
 	}
 	const tenants = directory(env);
-	const inviteHash = await tokenDigest(input.invite);
+	const inviteHash = await tokenDigest(normalizeUserCode(input.invite));
 	const invite = await tenants.getInvite(inviteHash);
 	let officialInviteCode = false;
 	if (!invite) {
@@ -123,7 +135,7 @@ export async function createTenantAccount(
 		const codes = await tenants.listInviteCodeRecords();
 		officialInviteCode = codes.some(
 			(record) =>
-				record.code === input.invite &&
+				record.code === normalizeUserCode(input.invite) &&
 				!record.disabled &&
 				record.uses < record.useCount,
 		);
@@ -194,8 +206,9 @@ export async function createTenantAccount(
 		signingKeyPublic: signingKeypair.did().replace("did:key:", ""),
 		jwtSecret: secureToken(),
 		authToken: secureToken(),
-		passwordHash: await bcryptHash(input.password, 10),
+		passwordHash: await hashPassword(input.password),
 		enabled: true,
+		plcGenesisOperation: identity.operation,
 		...kem,
 	};
 	const sealedAccount = await sealTenantData(
@@ -205,7 +218,7 @@ export async function createTenantAccount(
 	);
 	const created = officialInviteCode
 		? await tenants.consumeInviteCodeAndPutAccount(
-				input.invite,
+				normalizeUserCode(input.invite),
 				account.did,
 				account.handle,
 				sealedAccount,
@@ -237,6 +250,12 @@ export async function createTenantAccount(
 	}
 	try {
 		await submitPlcOperation(identity.did, identity.operation);
+		// Only drop the retained genesis once the DID actually
+		// resolves on the directory; a submission that looked
+		// successful but never landed must stay retryable.
+		if (!(await plcPublishedState(identity.did)).published) {
+			throw new Error("PLC directory did not confirm the genesis operation");
+		}
 	} catch (error) {
 		console.error("PLC submit failed:", error);
 		return {
@@ -244,13 +263,16 @@ export async function createTenantAccount(
 			status: 502,
 			error: "PlcSubmitFailed",
 			message:
-				"PLC directory submission failed; account stored disabled. Submit the returned operation, add the handle TXT record, then verify the handle to activate.",
+				"PLC directory submission failed; account stored disabled with the signed genesis operation retained. Retry via POST /admin/accounts/retry-plc-genesis or submit the returned operation, add the handle TXT record, then verify the handle to activate.",
 			did: identity.did,
 			handle,
 			recoveryKey,
 			operation: identity.operation,
 		};
 	}
+	await clearStoredPlcGenesis(env, identity.did).catch((error) =>
+		console.error("Clearing stored PLC genesis failed:", error),
+	);
 	if (input.activate) {
 		await tenants.setAccountEnabled(identity.did, true);
 	}
@@ -294,7 +316,7 @@ export async function createDidWebTenant(
 	}
 	const did = `did:web:${handle}`;
 	const tenants = directory(env);
-	const inviteHash = await tokenDigest(input.invite);
+	const inviteHash = await tokenDigest(normalizeUserCode(input.invite));
 	const invite = await tenants.getInvite(inviteHash);
 	if (!invite || invite.used || invite.expiresAt <= Date.now()) {
 		return {
@@ -321,7 +343,7 @@ export async function createDidWebTenant(
 		signingKeyPublic: signingKeypair.did().replace("did:key:", ""),
 		jwtSecret: secureToken(),
 		authToken: secureToken(),
-		passwordHash: await bcryptHash(input.password, 10),
+		passwordHash: await hashPassword(input.password),
 		enabled: true,
 		...(await generateSpacesKem()),
 	};
@@ -362,8 +384,452 @@ export async function createDidWebTenant(
 	};
 }
 
+/**
+ * Verify the service-auth JWT an inbound migration presents to
+ * createAccount. The token is minted by the account's current PDS via
+ * getServiceAuth (aud = this PDS's did:web, lxm bound to
+ * com.atproto.server.createAccount) and signed with the DID's current
+ * #atproto key, so a valid signature proves control of the existing
+ * identity. Resolution uses the PLC fallback resolver because Worker
+ * egress to plc.directory is regularly blocked.
+ *
+ * The document is always resolved with noCache, and a failed
+ * verification clears the isolate cache and retries once against a
+ * freshly resolved document: during repeated migration attempts the
+ * account's #atproto key may have rotated since this isolate cached
+ * the document (1h TTL), and verifying against the stale key fails
+ * with a misleading "Invalid service JWT signature".
+ *
+ * Signature semantics: an ES256K JWS signature is raw r||s over
+ * SHA-256(signingInput). @atproto/crypto's verifySignature hashes
+ * the data with SHA-256 itself and verifies the compact signature,
+ * so the raw signing input and the raw 64-byte signature are passed
+ * through unchanged — no pre-hashing, no DER conversion.
+ */
+export async function verifyMigrationServiceJwt(
+	env: PDSEnv,
+	token: string,
+	expectedDid: string,
+): Promise<void> {
+	const parts = token.split(".");
+	if (parts.length !== 3) throw new Error("Malformed service JWT");
+	const decode = (part: string) =>
+		JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Record<
+			string,
+			unknown
+		>;
+	let header: Record<string, unknown>;
+	let payload: Record<string, unknown>;
+	try {
+		header = decode(parts[0]!);
+		payload = decode(parts[1]!);
+	} catch {
+		throw new Error("Malformed service JWT");
+	}
+	if (header.alg !== "ES256K") {
+		throw new Error(`Unsupported service JWT alg: ${String(header.alg)}`);
+	}
+	if (payload.iss !== expectedDid) {
+		throw new Error("Service JWT issuer does not match the migrating DID");
+	}
+	const expectedAud = `did:web:${env.PDS_HOSTNAME}`;
+	if (payload.aud !== expectedAud) {
+		throw new Error(`Service JWT audience must be ${expectedAud}`);
+	}
+	if (payload.lxm !== "com.atproto.server.createAccount") {
+		throw new Error(
+			"Service JWT is not bound to com.atproto.server.createAccount",
+		);
+	}
+	const now = Math.floor(Date.now() / 1000);
+	if (typeof payload.exp !== "number" || payload.exp < now - 5) {
+		throw new Error("Service JWT expired");
+	}
+	if (typeof payload.iat === "number" && payload.iat > now + 300) {
+		throw new Error("Service JWT issued in the future");
+	}
+	const resolver = new PlcFallbackDidDocumentResolver();
+	const signingInput = new Uint8Array(
+		Buffer.from(`${parts[0]}.${parts[1]}`, "utf8"),
+	);
+	const signature = new Uint8Array(Buffer.from(parts[2]!, "base64url"));
+	for (let attempt = 0; attempt < 2; attempt++) {
+		if (attempt > 0) invalidateDidDocumentCache(expectedDid);
+		let doc;
+		try {
+			doc = await resolver.resolve(expectedDid as `did:plc:${string}`, {
+				noCache: true,
+			});
+		} catch (error) {
+			// A failed re-resolution on the retry must not mask the
+			// signature failure that triggered it.
+			if (attempt === 0) throw error;
+			break;
+		}
+		const method = (doc.verificationMethod ?? []).find(
+			(entry) =>
+				entry.id === "#atproto" || entry.id === `${expectedDid}#atproto`,
+		);
+		if (!method?.publicKeyMultibase) {
+			if (attempt === 0) continue;
+			throw new Error(`No #atproto key in DID document for ${expectedDid}`);
+		}
+		const valid = await verifySignature(
+			`did:key:${method.publicKeyMultibase}`,
+			signingInput,
+			signature,
+			{ allowMalleableSig: true },
+		).catch(() => false);
+		if (valid) return;
+	}
+	throw new Error("Invalid service JWT signature");
+}
+
+/**
+ * Bind an existing DID to this PDS for inbound migration (official
+ * createAccount-with-did semantics). No new DID is generated and no
+ * genesis operation is submitted: the tenant is created
+ * migrationPending (repo deactivated) so the client can importRepo,
+ * move the PLC identity, then activateAccount. Caller must have
+ * verified the migration service JWT for `did` first.
+ */
+export async function createMigratedTenantAccount(
+	env: PDSEnv,
+	input: {
+		invite: string;
+		did: string;
+		handle: string;
+		password: string;
+		email?: string;
+	},
+): Promise<CreateTenantResult> {
+	if (!env.ACCOUNT_ENCRYPTION_KEY) {
+		return {
+			ok: false,
+			status: 503,
+			error: "ServerConfigurationError",
+			message: "ACCOUNT_ENCRYPTION_KEY is not configured",
+		};
+	}
+	const tenants = directory(env);
+	const inviteHash = await tokenDigest(normalizeUserCode(input.invite));
+	const invite = await tenants.getInvite(inviteHash);
+	let officialInviteCode = false;
+	if (!invite) {
+		const codes = await tenants.listInviteCodeRecords();
+		officialInviteCode = codes.some(
+			(record) =>
+				record.code === normalizeUserCode(input.invite) &&
+				!record.disabled &&
+				record.uses < record.useCount,
+		);
+		if (!officialInviteCode) {
+			return {
+				ok: false,
+				status: 403,
+				error: "InvalidInviteCode",
+				message: "Invite code is invalid or expired",
+			};
+		}
+	}
+	if (invite && (invite.used || invite.expiresAt <= Date.now())) {
+		return {
+			ok: false,
+			status: 403,
+			error: "InvalidInviteCode",
+			message: "Invite code is invalid or expired",
+		};
+	}
+	if (invite?.did && invite.did !== input.did) {
+		return {
+			ok: false,
+			status: 403,
+			error: "InvalidInviteCode",
+			message: "Invite code is restricted to a different DID",
+		};
+	}
+	const handle = input.handle.toLowerCase();
+	const claimError = validateClaimableHandle(env, handle);
+	if (claimError) {
+		return {
+			ok: false,
+			status: 400,
+			error: "InvalidHandle",
+			message: claimError,
+		};
+	}
+	if (await tenants.getAccountAny(input.did)) {
+		return {
+			ok: false,
+			status: 409,
+			error: "AccountAlreadyExists",
+			message: "Account already exists on this PDS",
+		};
+	}
+	if (await tenants.getAccountAny(handle)) {
+		return {
+			ok: false,
+			status: 409,
+			error: "HandleNotAvailable",
+			message: "Handle is already taken",
+		};
+	}
+	const signingKeypair = await Secp256k1Keypair.create({ exportable: true });
+	const signingKey = Buffer.from(await signingKeypair.export()).toString("hex");
+	const account = {
+		did: input.did,
+		handle,
+		signingKey,
+		signingKeyPublic: signingKeypair.did().replace("did:key:", ""),
+		jwtSecret: secureToken(),
+		authToken: secureToken(),
+		passwordHash: await hashPassword(input.password),
+		enabled: true,
+		migrationPending: true,
+		...(await generateSpacesKem()),
+	};
+	const sealedAccount = await sealTenantData(
+		env.ACCOUNT_ENCRYPTION_KEY,
+		JSON.stringify(account),
+		account.did,
+	);
+	// Directory row stays enabled so the migration session can resolve
+	// the tenant; migrationPending forces the repo itself deactivated
+	// (INITIAL_ACTIVE=false) until activateAccount completes the move.
+	const created = officialInviteCode
+		? await tenants.consumeInviteCodeAndPutAccount(
+				normalizeUserCode(input.invite),
+				account.did,
+				account.handle,
+				sealedAccount,
+				input.email ?? null,
+				true,
+			)
+		: await tenants.consumeInviteAndPutAccount(
+				inviteHash,
+				account.did,
+				account.handle,
+				sealedAccount,
+				input.email ?? null,
+				true,
+			);
+	if (created !== "created") {
+		return created === "handle-taken"
+			? {
+					ok: false,
+					status: 409,
+					error: "HandleNotAvailable",
+					message: "Handle is already taken",
+				}
+			: {
+					ok: false,
+					status: 403,
+					error: "InvalidInviteCode",
+					message: "Invite code is invalid or expired",
+				};
+	}
+	return {
+		ok: true,
+		did: account.did,
+		handle,
+		recoveryKey: "",
+		jwtSecret: account.jwtSecret,
+		signingKey,
+	};
+}
+
 export function validTenantPassword(password: unknown): password is string {
 	return validPassword(password);
+}
+
+/** Drop the retained genesis operation once PLC has the DID. */
+export async function clearStoredPlcGenesis(
+	env: PDSEnv,
+	did: string,
+): Promise<void> {
+	const tenant = await resolveTenantAny(env, did);
+	if (!tenant?.config.plcGenesisOperation) return;
+	const { plcGenesisOperation: _done, ...config } = tenant.config;
+	await updateTenantConfig(
+		env,
+		tenant.did,
+		tenant.handle,
+		config,
+		tenant.config.enabled,
+	);
+}
+
+/** Retain a signed PLC update whose submission failed, for retry/export. */
+export async function storePendingPlcOperation(
+	env: PDSEnv,
+	did: string,
+	operation: SignedPlcOperation,
+): Promise<void> {
+	const tenant = await resolveTenantAny(env, did);
+	if (!tenant) return;
+	await updateTenantConfig(
+		env,
+		tenant.did,
+		tenant.handle,
+		{ ...tenant.config, pendingPlcOperation: operation } as Record<
+			string,
+			unknown
+		>,
+		tenant.config.enabled,
+	);
+}
+
+/** Drop the retained PLC update once PLC has it. */
+export async function clearPendingPlcOperation(
+	env: PDSEnv,
+	did: string,
+): Promise<void> {
+	const tenant = await resolveTenantAny(env, did);
+	if (!tenant?.config.pendingPlcOperation) return;
+	const { pendingPlcOperation: _done, ...config } = tenant.config;
+	await updateTenantConfig(
+		env,
+		tenant.did,
+		tenant.handle,
+		config,
+		tenant.config.enabled,
+	);
+}
+
+/**
+ * Cache the latest landed PLC operation in the tenant config. Every
+ * path that observes or lands an operation (fetching the audit log,
+ * submitting an update, an admin importing state fetched elsewhere)
+ * records it here, so a later signPlcOperation still has the prev
+ * CID and rotation keys when plc.directory is blocked from the
+ * Worker. A stale cache only risks the directory rejecting the next
+ * submission on prev mismatch, which the retained-operation retry
+ * already handles; it never signs anything the keys don't allow.
+ */
+export async function storeLastPlcOperation(
+	env: PDSEnv,
+	did: string,
+	operation: SignedPlcOperation,
+	cid?: string,
+): Promise<void> {
+	const tenant = await resolveTenantAny(env, did);
+	if (!tenant) return;
+	const entry = { cid: cid ?? (await plcOperationCid(operation)), operation };
+	if (tenant.config.lastPlcOperation?.cid === entry.cid) return;
+	await updateTenantConfig(
+		env,
+		tenant.did,
+		tenant.handle,
+		{ ...tenant.config, lastPlcOperation: entry } as Record<string, unknown>,
+		tenant.config.enabled,
+	);
+}
+
+/**
+ * Latest PLC operation for a hosted account: plc.directory first
+ * (retrying, see getLatestPlcOperation), caching what it returns;
+ * the cached operation when the directory is unreachable. Null only
+ * when neither source has ever seen the DID's state.
+ */
+export async function resolveLatestPlcOperation(
+	env: PDSEnv,
+	did: string,
+): Promise<PlcAuditLog | null> {
+	const latest = await getLatestPlcOperation(did).catch(() => null);
+	if (latest?.operation.type === "plc_operation") {
+		await storeLastPlcOperation(env, did, latest.operation, latest.cid).catch(
+			() => {},
+		);
+		return latest;
+	}
+	if (latest) return latest;
+	const tenant = await resolveTenantAny(env, did).catch(() => null);
+	const cached = tenant?.config.lastPlcOperation;
+	if (!cached) return null;
+	return {
+		did,
+		operation: cached.operation,
+		cid: cached.cid,
+		nullified: false,
+		createdAt: "",
+	};
+}
+
+/**
+ * The PDS endpoint PLC currently publishes for a DID, or null when the
+ * DID cannot be confirmed published. Worker egress to plc.directory
+ * is regularly blocked (429/525, 200 block pages), so an audit-log
+ * fetch failing does not mean the DID is unpublished: fall back to
+ * the Slingshot mini-doc, which mirrors PLC state. A did:plc is
+ * derived from its genesis operation, so the DID resolving at all
+ * proves that operation landed.
+ */
+export async function plcPublishedState(
+	did: string,
+): Promise<{ published: boolean; endpoint: string | null }> {
+	const latest = await getLatestPlcOperation(did).catch(() => null);
+	if (latest) {
+		return {
+			published: latest.operation.type === "plc_operation",
+			endpoint:
+				latest.operation.type === "plc_operation"
+					? (latest.operation.services?.atproto_pds?.endpoint ?? null)
+					: null,
+		};
+	}
+	try {
+		const doc = await resolveViaSlingshot(did);
+		const service = doc.service?.find(
+			(entry) =>
+				entry.id === "#atproto_pds" || entry.id === `${did}#atproto_pds`,
+		);
+		return {
+			published: true,
+			endpoint:
+				typeof service?.serviceEndpoint === "string"
+					? service.serviceEndpoint
+					: null,
+		};
+	} catch {
+		return { published: false, endpoint: null };
+	}
+}
+
+/**
+ * Ensure the tenant's genesis operation reached plc.directory.
+ * No-op when the DID already resolves there or no operation was
+ * retained (migrated / did:web accounts). Throws when a retained
+ * operation still cannot be submitted.
+ */
+export async function ensurePlcGenesisSubmitted(
+	env: PDSEnv,
+	did: string,
+): Promise<"already-published" | "submitted" | "not-retained"> {
+	if (!did.startsWith("did:plc:")) return "not-retained";
+	if ((await plcPublishedState(did)).published) {
+		await clearStoredPlcGenesis(env, did).catch(() => {});
+		return "already-published";
+	}
+	const tenant = await resolveTenantAny(env, did);
+	const operation = tenant?.config.plcGenesisOperation;
+	if (!operation) return "not-retained";
+	try {
+		await submitPlcOperation(did, operation);
+		if (!(await plcPublishedState(did)).published) {
+			throw new Error("PLC directory did not confirm the genesis operation");
+		}
+	} catch (error) {
+		// The DID may already exist (submitted externally, or the
+		// audit-log fetch above was blocked); re-check, with the
+		// Slingshot fallback, before reporting failure.
+		if (!(await plcPublishedState(did)).published) throw error;
+		await clearStoredPlcGenesis(env, did).catch(() => {});
+		return "already-published";
+	}
+	await clearStoredPlcGenesis(env, did).catch((error) =>
+		console.error("Clearing stored PLC genesis failed:", error),
+	);
+	return "submitted";
 }
 
 export function createTenantAdminApp() {
@@ -391,31 +857,47 @@ export function createTenantAdminApp() {
 		if (!isAdmin(c.req.raw, c.env)) {
 			return c.json({ error: "AuthenticationRequired" }, 401);
 		}
-		const body = await c.req.json<{ did?: string; expiresInDays?: number }>();
+		const body = await c.req.json<{
+			did?: string;
+			expiresInDays?: number;
+			permanent?: boolean;
+		}>();
 		if (body.did && (!isDid(body.did) || !body.did.startsWith("did:plc:"))) {
 			return c.json(
 				{ error: "InvalidRequest", message: "Expected did:plc" },
 				400,
 			);
 		}
+		const permanent = body.permanent === true;
 		const expiresInDays = body.expiresInDays ?? 7;
 		if (
-			!Number.isInteger(expiresInDays) ||
-			expiresInDays < 1 ||
-			expiresInDays > 30
+			!permanent &&
+			(!Number.isInteger(expiresInDays) ||
+				expiresInDays < 1 ||
+				expiresInDays > 30)
 		) {
 			return c.json(
 				{ error: "InvalidRequest", message: "expiresInDays must be 1–30" },
 				400,
 			);
 		}
-		const invite = secureToken();
+		const invite = generateUserCode();
+		// Permanent invites are multi-use and never expire; expires_at is
+		// stored far in the future so expiry checks pass untouched.
+		const expiresAt = permanent
+			? 253402300799000
+			: Date.now() + expiresInDays * 86400000;
 		await directory(c.env).createInvite(
 			await tokenDigest(invite),
-			Date.now() + expiresInDays * 86400000,
+			expiresAt,
 			body.did,
+			permanent,
 		);
-		return c.json({ invite, expiresAt: Date.now() + expiresInDays * 86400000 });
+		return c.json(
+			permanent
+				? { invite, permanent: true, expiresAt: null }
+				: { invite, expiresAt },
+		);
 	});
 
 	app.get("/admin/accounts", async (c) => {
@@ -423,6 +905,255 @@ export function createTenantAdminApp() {
 			return c.json({ error: "AuthenticationRequired" }, 401);
 		}
 		return c.json({ accounts: await directory(c.env).listAccounts() });
+	});
+
+	/** Export the retained signed genesis operation for external submission. */
+	app.get("/admin/accounts/plc-genesis", async (c) => {
+		if (!isAdmin(c.req.raw, c.env)) {
+			return c.json({ error: "AuthenticationRequired" }, 401);
+		}
+		const did = c.req.query("did") ?? "";
+		if (!isDid(did) || !did.startsWith("did:plc:")) {
+			return c.json(
+				{ error: "InvalidRequest", message: "Expected did:plc" },
+				400,
+			);
+		}
+		const tenant = await resolveTenantAny(c.env, did);
+		if (!tenant) return c.json({ error: "AccountNotFound" }, 404);
+		if (
+			!tenant.config.plcGenesisOperation &&
+			!tenant.config.pendingPlcOperation
+		) {
+			return c.json(
+				{
+					error: "PlcGenesisNotRetained",
+					message:
+						"No genesis operation is retained for this account (already submitted, migrated, or created before retention existed)",
+					did,
+				},
+				404,
+			);
+		}
+		return c.json({
+			did,
+			handle: tenant.handle,
+			operation:
+				tenant.config.plcGenesisOperation ?? tenant.config.pendingPlcOperation,
+		});
+	});
+
+	/**
+	 * List every retained PLC operation awaiting external submission.
+	 *
+	 * Worker egress to plc.directory is regularly blocked by its
+	 * Cloudflare front (525s), so submitPlcOperation retains the
+	 * signed operation as pending and reports success to the
+	 * migration client. An external submitter running somewhere the
+	 * directory accepts polls this list, POSTs each operation to
+	 * https://plc.directory/{did}, and confirms via
+	 * POST /admin/accounts/plc-pending/confirm.
+	 */
+	app.get("/admin/plc-pending", async (c) => {
+		if (!isAdmin(c.req.raw, c.env)) {
+			return c.json({ error: "AuthenticationRequired" }, 401);
+		}
+		const pending = [];
+		for (const account of await directory(c.env).listAccounts()) {
+			const tenant = await resolveTenantAny(c.env, account.did).catch(
+				() => null,
+			);
+			if (!tenant) continue;
+			const operation =
+				tenant.config.pendingPlcOperation ?? tenant.config.plcGenesisOperation;
+			if (!operation) continue;
+			pending.push({
+				did: tenant.did,
+				handle: tenant.handle,
+				kind: tenant.config.pendingPlcOperation ? "update" : "genesis",
+				operation,
+			});
+		}
+		return c.json({ pending });
+	});
+
+	/**
+	 * Confirm a retained PLC operation was submitted externally.
+	 * Caches it as the latest landed operation (so the next
+	 * signPlcOperation has its prev CID) and drops the retained copy.
+	 */
+	app.post("/admin/accounts/plc-pending/confirm", async (c) => {
+		if (!isAdmin(c.req.raw, c.env)) {
+			return c.json({ error: "AuthenticationRequired" }, 401);
+		}
+		const body = await c.req
+			.json<{ did?: string }>()
+			.catch(() => ({}) as { did?: string });
+		if (!body.did || !isDid(body.did) || !body.did.startsWith("did:plc:")) {
+			return c.json(
+				{ error: "InvalidRequest", message: "Expected did:plc" },
+				400,
+			);
+		}
+		const tenant = await resolveTenantAny(c.env, body.did);
+		if (!tenant) return c.json({ error: "AccountNotFound" }, 404);
+		const operation =
+			tenant.config.pendingPlcOperation ?? tenant.config.plcGenesisOperation;
+		if (!operation) {
+			return c.json({
+				did: body.did,
+				handle: tenant.handle,
+				result: "nothing-pending",
+			});
+		}
+		await storeLastPlcOperation(c.env, body.did, operation).catch(() => {});
+		await clearPendingPlcOperation(c.env, body.did).catch(() => {});
+		await clearStoredPlcGenesis(c.env, body.did).catch(() => {});
+		return c.json({
+			did: body.did,
+			handle: tenant.handle,
+			result: "confirmed",
+			cid: await plcOperationCid(operation),
+		});
+	});
+
+	/**
+	 * Mint a current PLC operation signature token for an account.
+	 *
+	 * requestPlcOperationSignature only delivers this token by email
+	 * when a mail provider is configured; without one, migration
+	 * clients (e.g. PDS MOOver) wait for an email that never arrives.
+	 * The operator can fetch the same short code here and hand
+	 * it to the account owner. Valid for 15 minutes, like the emailed
+	 * and CLI-issued tokens.
+	 */
+	app.get("/admin/accounts/plc-token", async (c) => {
+		if (!isAdmin(c.req.raw, c.env)) {
+			return c.json({ error: "AuthenticationRequired" }, 401);
+		}
+		const did = c.req.query("did") ?? "";
+		if (!isDid(did)) {
+			return c.json(
+				{ error: "InvalidRequest", message: "Expected a DID" },
+				400,
+			);
+		}
+		const tenant = await resolveTenantAny(c.env, did);
+		if (!tenant) return c.json({ error: "AccountNotFound" }, 404);
+		const token = generateUserCode();
+		const stub = c.env.ACCOUNT.get(c.env.ACCOUNT.idFromName(did));
+		await stub
+			.account()
+			.putEmailToken(
+				await hashUserCode(token),
+				"plc_operation",
+				did,
+				"",
+				Date.now() + 15 * 60 * 1000,
+			);
+		return c.json({
+			did,
+			handle: tenant.handle,
+			token,
+			expiresAt: Date.now() + 15 * 60 * 1000,
+		});
+	});
+
+	/**
+	 * Import the DID's current PLC operation (fetched by the operator
+	 * from somewhere that can reach plc.directory) into the tenant
+	 * cache. signPlcOperation needs the prev CID and rotation keys to
+	 * build the next operation; when the directory is blocked from
+	 * the Worker and nothing is cached yet, this seeds the cache.
+	 */
+	app.post("/admin/accounts/plc-state", async (c) => {
+		if (!isAdmin(c.req.raw, c.env)) {
+			return c.json({ error: "AuthenticationRequired" }, 401);
+		}
+		const body = await c.req
+			.json<{ did?: string; operation?: SignedPlcOperation }>()
+			.catch(() => ({}) as { did?: string; operation?: SignedPlcOperation });
+		if (!body.did || !isDid(body.did) || !body.did.startsWith("did:plc:")) {
+			return c.json(
+				{ error: "InvalidRequest", message: "Expected did:plc" },
+				400,
+			);
+		}
+		if (body.operation?.type !== "plc_operation" || !body.operation.sig) {
+			return c.json(
+				{
+					error: "InvalidRequest",
+					message: "Expected the signed plc_operation from the audit log",
+				},
+				400,
+			);
+		}
+		const tenant = await resolveTenantAny(c.env, body.did);
+		if (!tenant) return c.json({ error: "AccountNotFound" }, 404);
+		const cid = await plcOperationCid(body.operation);
+		await storeLastPlcOperation(c.env, body.did, body.operation, cid);
+		return c.json({ did: body.did, handle: tenant.handle, cid });
+	});
+
+	/** Retry submitting the retained genesis operation to plc.directory. */
+	app.post("/admin/accounts/retry-plc-genesis", async (c) => {
+		if (!isAdmin(c.req.raw, c.env)) {
+			return c.json({ error: "AuthenticationRequired" }, 401);
+		}
+		const body = await c.req
+			.json<{ did?: string }>()
+			.catch(() => ({}) as { did?: string });
+		if (!body.did || !isDid(body.did) || !body.did.startsWith("did:plc:")) {
+			return c.json(
+				{ error: "InvalidRequest", message: "Expected did:plc" },
+				400,
+			);
+		}
+		const tenant = await resolveTenantAny(c.env, body.did);
+		if (!tenant) return c.json({ error: "AccountNotFound" }, 404);
+		try {
+			if (tenant.config.pendingPlcOperation) {
+				await submitPlcOperation(body.did, tenant.config.pendingPlcOperation);
+				await storeLastPlcOperation(
+					c.env,
+					body.did,
+					tenant.config.pendingPlcOperation,
+				).catch(() => {});
+				await clearPendingPlcOperation(c.env, body.did).catch(() => {});
+				return c.json({
+					did: body.did,
+					handle: tenant.handle,
+					result: "submitted",
+				});
+			}
+			const result = await ensurePlcGenesisSubmitted(c.env, body.did);
+			if (result === "not-retained") {
+				return c.json(
+					{
+						error: "PlcGenesisNotRetained",
+						message:
+							"No genesis operation is retained for this account and the DID does not resolve on plc.directory",
+						did: body.did,
+					},
+					409,
+				);
+			}
+			return c.json({ did: body.did, handle: tenant.handle, result });
+		} catch (error) {
+			console.error("PLC genesis retry failed:", error);
+			return c.json(
+				{
+					error: "PlcSubmitFailed",
+					message:
+						"PLC directory submission failed; the genesis operation remains retained for a later retry or export via GET /admin/accounts/plc-genesis",
+					did: body.did,
+					operation:
+						tenant.config.pendingPlcOperation ??
+						tenant.config.plcGenesisOperation,
+				},
+				502,
+			);
+		}
 	});
 
 	app.get("/admin/accounts/kem", async (c) => {
@@ -485,7 +1216,7 @@ export function createTenantAdminApp() {
 		}
 		const current =
 			body.current ??
-			(await getLatestPlcOperation(body.did).then((log) =>
+			(await resolveLatestPlcOperation(c.env, body.did).then((log) =>
 				log && log.operation.type === "plc_operation"
 					? { cid: log.cid, operation: log.operation }
 					: null,
@@ -585,7 +1316,7 @@ export function createTenantAdminApp() {
 		const endpoint = `https://${c.env.PDS_HOSTNAME}`;
 		const current =
 			body.current ??
-			(await getLatestPlcOperation(body.did).then((log) =>
+			(await resolveLatestPlcOperation(c.env, body.did).then((log) =>
 				log && log.operation.type === "plc_operation"
 					? { cid: log.cid, operation: log.operation }
 					: null,
@@ -693,7 +1424,7 @@ export function createTenantAdminApp() {
 				{
 					error: "InvalidRequest",
 					message:
-						"A DID and a password of at least 12 characters and at most 72 UTF-8 bytes are required",
+						passwordValidationError(body.password) ?? "A valid DID is required",
 				},
 				400,
 			);
@@ -703,7 +1434,7 @@ export function createTenantAdminApp() {
 		const oldAuthToken = tenant.config.authToken;
 		const config = {
 			...tenant.config,
-			passwordHash: await bcryptHash(body.password, 10),
+			passwordHash: await hashPassword(body.password),
 			jwtSecret: secureToken(),
 			authToken: secureToken(),
 		};
@@ -795,6 +1526,59 @@ export function createTenantAdminApp() {
 		});
 	});
 
+	app.post("/admin/accounts/activate", async (c) => {
+		if (!isAdmin(c.req.raw, c.env))
+			return c.json({ error: "AuthenticationRequired" }, 401);
+		const body = await c.req
+			.json<{ did?: string }>()
+			.catch(() => ({}) as { did?: string });
+		if (!body.did || !isDid(body.did)) {
+			return c.json(
+				{ error: "InvalidRequest", message: "Expected {did}" },
+				400,
+			);
+		}
+		const tenant = await resolveTenantAny(c.env, body.did);
+		if (!tenant) return c.json({ error: "AccountNotFound" }, 404);
+		// Clear the migration flag first so later requests stop
+		// forcing the repo deactivated, then activate the repo
+		// itself (emits #account/#identity/#sync).
+		if (tenant.config.migrationPending) {
+			const { migrationPending: _done, ...config } = tenant.config;
+			await updateTenantConfig(
+				c.env,
+				tenant.did,
+				tenant.handle,
+				config as Record<string, unknown>,
+				true,
+			);
+		} else {
+			await directory(c.env).setAccountEnabled(tenant.did, true);
+		}
+		const stub = c.env.ACCOUNT.get(c.env.ACCOUNT.idFromName(tenant.did));
+		await stub.configureAccount({
+			did: tenant.did,
+			signingKey: tenant.config.signingKey,
+			initialActive: true,
+		});
+		try {
+			await stub.repo().activateAccount();
+		} catch (error) {
+			const message = error instanceof Error ? error.message : "";
+			if (message.includes("AccountTakenDown")) {
+				return c.json(
+					{
+						error: "AccountTakenDown",
+						message: "Account has been taken down by the operator",
+					},
+					403,
+				);
+			}
+			throw error;
+		}
+		return c.json({ did: tenant.did, handle: tenant.handle, active: true });
+	});
+
 	app.post("/admin/firehose/reset", async (c) => {
 		if (!isAdmin(c.req.raw, c.env))
 			return c.json({ error: "AuthenticationRequired" }, 401);
@@ -823,7 +1607,8 @@ export function createTenantAdminApp() {
 				{
 					error: "InvalidRequest",
 					message:
-						"A valid invite and handle, and a password of at least 12 characters and at most 72 UTF-8 bytes are required",
+						passwordValidationError(body.password) ??
+						"A valid invite and handle are required",
 				},
 				400,
 			);
@@ -874,7 +1659,9 @@ export function createTenantAdminApp() {
 			return c.json(
 				{
 					error: "InvalidRequest",
-					message: "A valid invite, handle and password are required",
+					message:
+						passwordValidationError(body.password) ??
+						"A valid invite and handle are required",
 				},
 				400,
 			);
@@ -913,7 +1700,8 @@ export function createTenantAdminApp() {
 				{
 					error: "InvalidRequest",
 					message:
-						"A valid invite, existing did:plc, handle, and a password of at least 12 characters and at most 72 UTF-8 bytes are required",
+						passwordValidationError(body.password) ??
+						"A valid invite, existing did:plc and handle are required",
 				},
 				400,
 			);
@@ -980,7 +1768,7 @@ export function createTenantAdminApp() {
 			signingKeyPublic: signingKeypair.did().replace("did:key:", ""),
 			jwtSecret: secureToken(),
 			authToken,
-			passwordHash: await bcryptHash(body.password, 10),
+			passwordHash: await hashPassword(body.password),
 			enabled: true,
 			migrationPending: true,
 			...(await generateSpacesKem()),
@@ -1030,6 +1818,24 @@ export function createTenantAdminApp() {
 		const tenant = await directory(c.env).getAccountAny(body.did);
 		if (!tenant) return c.json({ error: "AccountNotFound" }, 404);
 
+		// If creation-time PLC submission failed, the signed genesis
+		// operation was retained; retry it before checking anything
+		// else so activation does not strand on a missing DID.
+		try {
+			await ensurePlcGenesisSubmitted(c.env, tenant.did);
+		} catch (error) {
+			console.error("PLC genesis retry during verify-handle failed:", error);
+			return c.json(
+				{
+					error: "PlcSubmitFailed",
+					message:
+						"PLC directory submission failed; the genesis operation remains retained. Retry verify-handle later or export it via GET /admin/accounts/plc-genesis for external submission.",
+					did: tenant.did,
+				},
+				502,
+			);
+		}
+
 		const verification = await verifyHandleDns(tenant.handle, tenant.did);
 		if (verification !== "verified") {
 			return c.json(
@@ -1047,11 +1853,7 @@ export function createTenantAdminApp() {
 		// The PLC document must actually point at this PDS; a handle
 		// TXT alone does not make this server the account's home.
 		if (tenant.did.startsWith("did:plc:")) {
-			const latest = await getLatestPlcOperation(tenant.did).catch(() => null);
-			const endpoint =
-				latest?.operation.type === "plc_operation"
-					? latest.operation.services?.atproto_pds?.endpoint
-					: undefined;
+			const { endpoint } = await plcPublishedState(tenant.did);
 			if (endpoint !== `https://${c.env.PDS_HOSTNAME}`) {
 				return c.json(
 					{
@@ -1133,6 +1935,17 @@ export interface TenantConfig {
 	authToken: string;
 	enabled: boolean;
 	migrationPending?: boolean;
+	/** Signed genesis op retained (sealed) until PLC submission succeeds. */
+	plcGenesisOperation?: SignedPlcOperation;
+	/** Signed PLC update retained (sealed) until submission succeeds. */
+	pendingPlcOperation?: SignedPlcOperation;
+	/**
+	 * Latest PLC operation this PDS has seen land, cached (sealed) so
+	 * signPlcOperation can build the next operation (prev CID +
+	 * rotation keys) when plc.directory is unreachable from the
+	 * Worker. A Slingshot mini-doc cannot substitute: it has neither.
+	 */
+	lastPlcOperation?: { cid: string; operation: SignedPlcOperation };
 	spacesKemKey?: string;
 	spacesKemKeyPublic?: string;
 	email?: string;

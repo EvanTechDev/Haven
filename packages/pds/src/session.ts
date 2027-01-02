@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify, errors, type JWTPayload } from "jose";
-import { compare } from "bcryptjs";
+import { verifyPasswordHash } from "./password";
 
 /**
  * Error thrown when a JWT has expired.
@@ -188,6 +188,7 @@ export async function verifyRefreshToken(
 }
 
 /**
- * Verify a password against a bcrypt hash
+ * Verify a password against a stored hash (pre-hashed bcrypt, with
+ * legacy raw-bcrypt fallback; see password.ts).
  */
-export { compare as verifyPassword };
+export { verifyPasswordHash as verifyPassword };

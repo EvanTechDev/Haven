@@ -30,6 +30,16 @@ import type { DidDocument } from "@atcute/identity";
 const CACHE_TTL_MS = 60 * 60 * 1000;
 const cache = new Map<string, { doc: DidDocument; expires: number }>();
 
+/**
+ * Drop the cached DID document for one DID. Callers that just saw a
+ * signature fail against the cached #atproto key use this before
+ * re-resolving, so a key rotation is picked up immediately instead
+ * of after the hour-long TTL.
+ */
+export function invalidateDidDocumentCache(did: string): void {
+	cache.delete(did);
+}
+
 const fetchWithUa: typeof fetch = (input, init) =>
 	globalThis.fetch(input, {
 		...init,
@@ -46,7 +56,7 @@ interface MiniDoc {
 	signing_key: string;
 }
 
-async function resolveViaSlingshot(did: string): Promise<DidDocument> {
+export async function resolveViaSlingshot(did: string): Promise<DidDocument> {
 	const url = new URL(
 		"/xrpc/com.bad-example.identity.resolveMiniDoc",
 		"https://slingshot.microcosm.blue",

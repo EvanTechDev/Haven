@@ -162,6 +162,11 @@ export default function AccountPortal() {
 		setIssuedPassword("");
 		setBackupCodes([]);
 		setTotpSetup(null);
+		fetch("/account/session/logout", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ did: active?.did }),
+		}).catch(() => {});
 		if (active?.accessJwt) {
 			fetch("/xrpc/com.atproto.server.deleteSession", {
 				method: "POST",
@@ -223,6 +228,24 @@ export default function AccountPortal() {
 			// Non-fatal: some security methods may be unavailable for scoped sessions.
 		}
 	};
+
+	// 7-day remembered browser sign-in: mint portal tokens from the
+	// haven_session cookie when there is no tab session yet.
+	useEffect(() => {
+		if (session?.accessJwt) return;
+		let cancelled = false;
+		xrpc<StoredSession>("/account/session/token", { body: {} })
+			.then((result) => {
+				if (cancelled) return;
+				saveSession(result);
+				setSession(result);
+			})
+			.catch(() => {});
+		return () => {
+			cancelled = true;
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 
 	useEffect(() => {
 		if (!session?.accessJwt) return;

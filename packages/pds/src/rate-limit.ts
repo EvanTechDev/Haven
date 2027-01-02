@@ -32,6 +32,8 @@ export const RATE_LIMITS: Record<string, RateLimitRule> = {
 	uploadBlob: { limit: 240, windowMs: 5 * 60_000 },
 	space: { limit: 1200, windowMs: 5 * 60_000 },
 	admin: { limit: 120, windowMs: 5 * 60_000 },
+	// Short XXXXX-XXXXX codes (~49.5 bits): verification attempts.
+	codeVerify: { limit: 20, windowMs: 5 * 60_000 },
 };
 
 /** Map a request path to its rate-limit bucket, or null when unlimited. */
@@ -40,6 +42,14 @@ export function rateLimitBucket(path: string): string | null {
 		return "createSession";
 	if (path.endsWith("/com.atproto.server.createAccount"))
 		return "createAccount";
+	if (
+		path.endsWith("/com.atproto.server.resetPassword") ||
+		path.endsWith("/com.atproto.server.confirmEmail") ||
+		path.endsWith("/com.atproto.identity.signPlcOperation") ||
+		path === "/account/reset-password" ||
+		path === "/account/confirm-email"
+	)
+		return "codeVerify";
 	if (path === "/admin/accounts/create" || path === "/admin/accounts/migrate")
 		return "adminCreate";
 	if (path.startsWith("/admin/")) return "admin";

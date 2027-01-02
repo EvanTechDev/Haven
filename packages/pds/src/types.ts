@@ -119,6 +119,10 @@ export interface PDSEnv {
 	EMAIL_FROM?: string;
 	/** Resend API key for transactional email delivery. */
 	RESEND_API_KEY?: string;
+	/** PLC relay base URL (e.g. Vercel function) bypassing plc.directory Worker-egress blocks. */
+	PLC_RELAY_URL?: string;
+	/** Shared secret for PLC_RELAY_URL. */
+	PLC_RELAY_SECRET?: string;
 	/** Generic transactional email API key (Resend-compatible). */
 	EMAIL_API_KEY?: string;
 	/** Base URL used in password reset links. */

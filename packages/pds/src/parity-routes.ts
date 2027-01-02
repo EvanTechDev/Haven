@@ -6,7 +6,6 @@
 
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { hash as bcryptHash } from "bcryptjs";
 import { P256Keypair, Secp256k1Keypair } from "@atproto/crypto";
 import { isDid, isHandle } from "@atcute/lexicons/syntax";
 import type { AccountDurableObject } from "./account-do";
@@ -22,6 +21,8 @@ import {
 	validTenantPassword,
 } from "./tenant-admin";
 import { sendBrandedEmail, type BrandedEmailOptions } from "./email";
+import { hashPassword, passwordValidationError } from "./password";
+import { generateUserCode, normalizeUserCode } from "./codes";
 
 type AppContext = Context<{
 	Bindings: PDSEnv;
@@ -67,18 +68,11 @@ async function hashToken(token: string): Promise<string> {
 }
 
 function generateToken(): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(32));
-	let binary = "";
-	for (const byte of bytes) binary += String.fromCharCode(byte);
-	return btoa(binary)
-		.replaceAll("+", "-")
-		.replaceAll("/", "_")
-		.replace(/=+$/, "");
+	return generateUserCode();
 }
 
 function randomInviteCode(): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(8));
-	return `cirrus-${bytesToHex(bytes)}`;
+	return generateUserCode();
 }
 
 function timingSafeStringEqual(a: string, b: string): boolean {
@@ -273,7 +267,7 @@ async function findAccountByToken(
 	account: ResolvedAccount;
 	stub: DurableObjectStub<AccountDurableObject>;
 } | null> {
-	const tokenHash = await hashToken(token);
+	const tokenHash = await hashToken(normalizeUserCode(token));
 	const accounts = await listDirectoryAccounts(env);
 	for (const item of accounts) {
 		const stub = await getAccountStub(env, item.did);
@@ -462,14 +456,14 @@ export function createParityRoutes(): Hono<{
 		const body = await c.req
 			.json<{ token?: unknown; password?: unknown }>()
 			.catch(() => ({}) as { token?: unknown; password?: unknown });
-		if (typeof body.token !== "string" || body.token.length < 16) {
+		if (typeof body.token !== "string" || body.token.trim().length < 10) {
 			return c.json({ error: "InvalidRequest", message: "Invalid token" }, 400);
 		}
 		if (!validTenantPassword(body.password)) {
 			return c.json(
 				{
 					error: "InvalidRequest",
-					message: "Password must be at least 12 characters",
+					message: passwordValidationError(body.password) ?? "Invalid password",
 				},
 				400,
 			);
@@ -481,7 +475,7 @@ export function createParityRoutes(): Hono<{
 				400,
 			);
 		}
-		const passwordHash = await bcryptHash(body.password, 10);
+		const passwordHash = await hashPassword(body.password);
 		await found.stub.account().setPasswordHash(passwordHash);
 		await updateTenantPassword(c.env, found.did, passwordHash);
 		await found.stub.account().revokeAllSessions();
@@ -832,7 +826,10 @@ export function createParityRoutes(): Hono<{
 			.catch(() => ({}) as { did?: unknown; password?: unknown });
 		if (!isDid(body.did) || !validTenantPassword(body.password)) {
 			return c.json(
-				{ error: "InvalidRequest", message: "Invalid did or password" },
+				{
+					error: "InvalidRequest",
+					message: passwordValidationError(body.password) ?? "Invalid did",
+				},
 				400,
 			);
 		}
@@ -842,7 +839,7 @@ export function createParityRoutes(): Hono<{
 				{ error: "AccountNotFound", message: "Account not found" },
 				404,
 			);
-		const passwordHash = await bcryptHash(body.password, 10);
+		const passwordHash = await hashPassword(body.password);
 		const stub = await getAccountStub(c.env, account.did);
 		await stub?.account().setPasswordHash(passwordHash);
 		await updateTenantPassword(c.env, account.did, passwordHash);
@@ -1305,7 +1302,7 @@ button:hover { opacity:.9; }
 				400,
 			);
 		}
-		const passwordHash = await bcryptHash(password, 10);
+		const passwordHash = await hashPassword(password);
 		await consumed.stub.account().setPasswordHash(passwordHash);
 		await consumed.stub.account().revokeAllSessions();
 		if (consumed.account.tenant) {

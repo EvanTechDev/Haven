@@ -3,7 +3,6 @@
  */
 import { randomBytes } from "node:crypto";
 import { P256Keypair, Secp256k1Keypair } from "@atproto/crypto";
-import bcrypt from "bcryptjs";
 import * as p from "@clack/prompts";
 import { setSecret, setVar, type SecretName } from "./wrangler.js";
 import { setDevVar } from "./dotenv.js";
@@ -65,11 +64,11 @@ export function generateJwtSecret(): string {
 }
 
 /**
- * Hash a password using bcrypt
+ * Hash a password for storage. Delegates to the shared scheme
+ * (SHA-256 + base64 pre-hash, then bcrypt) so CLI-set passwords
+ * verify through the same path as every other password.
  */
-export async function hashPassword(password: string): Promise<string> {
-	return bcrypt.hash(password, 10);
-}
+export { hashPassword } from "../../password.js";
 
 /**
  * Generate a random password (base64url, 24 bytes = 32 chars)

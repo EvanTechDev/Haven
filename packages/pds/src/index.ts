@@ -23,7 +23,7 @@ import {
 	readBodyWithLimit,
 } from "./http-body";
 import { validateClaimableHandle } from "./handle-policy";
-import { compare as bcryptCompare } from "bcryptjs";
+import { passwordValidationError, verifyPasswordHash } from "./password";
 import { DidResolver } from "./did-resolver";
 import { WorkersDidCache } from "./did-cache";
 import {
@@ -32,6 +32,7 @@ import {
 	handleCreateReportProxy,
 } from "./xrpc-proxy";
 import { createOAuthApp } from "./oauth";
+import { rememberedAccounts } from "./web-session";
 import * as sync from "./xrpc/sync";
 import * as repo from "./xrpc/repo";
 import * as server from "./xrpc/server";
@@ -46,7 +47,9 @@ import {
 import { renderDashboard } from "./dashboard";
 import {
 	createTenantAdminApp,
+	createMigratedTenantAccount,
 	createTenantAccount,
+	verifyMigrationServiceJwt,
 	deleteTenantAccount,
 	resolveTenant,
 	validTenantPassword,
@@ -71,6 +74,7 @@ import type { PDSEnv } from "./types";
 import { version } from "../package.json" with { type: "json" };
 import { isSpacesEnabled } from "./features.js";
 import { createParityRoutes } from "./parity-routes.js";
+import { configurePlcRelay } from "./plc";
 
 // Cast env to PDSEnv for type safety
 const env = _env as PDSEnv;
@@ -199,6 +203,10 @@ app.use(
 // and request-body ceilings run before tenant resolution so abusive
 // requests cost almost nothing.
 app.use("*", async (c, next) => {
+	configurePlcRelay({
+		url: c.env.PLC_RELAY_URL,
+		secret: c.env.PLC_RELAY_SECRET,
+	});
 	const bucket = rateLimitBucket(c.req.path);
 	if (bucket) {
 		const decision = checkRateLimit(
@@ -296,6 +304,7 @@ if (env.MULTI_TENANT === "true") {
 					await stub.configureAccount({
 						did: tenant.did,
 						signingKey: tenant.config.signingKey,
+						initialActive: !tenant.config.migrationPending,
 					});
 					if (candidateKind === "oauth-code") {
 						return !!(await stub.authStore().getAuthCode(candidate));
@@ -410,6 +419,19 @@ if (env.MULTI_TENANT === "true") {
 					identifier = par?.params?.login_hint ?? null;
 				}
 			}
+		}
+
+		if (
+			!identifier &&
+			(c.req.path === "/oauth/authorize" ||
+				c.req.path === "/oauth/passkey-auth")
+		) {
+			// No login_hint: fall back to the browser's remembered
+			// 7-day sign-in so consent runs against that account.
+			const remembered = await rememberedAccounts(c.env, c.req.raw).catch(
+				() => [],
+			);
+			identifier = remembered[0]?.did ?? null;
 		}
 
 		if (!identifier && c.req.path === "/oauth/token") {
@@ -544,6 +566,7 @@ if (env.MULTI_TENANT === "true") {
 					await accountDO.configureAccount({
 						did: tenant.did,
 						signingKey: tenant.config.signingKey,
+						initialActive: !tenant.config.migrationPending,
 					});
 					configuredTenants.add(configureKey);
 				}
@@ -623,6 +646,7 @@ async function getTenantAccountDO(
 	await accountDO.configureAccount({
 		did: tenant.did,
 		signingKey: tenant.config.signingKey,
+		initialActive: !tenant.config.migrationPending,
 	});
 	return accountDO;
 }
@@ -965,6 +989,7 @@ app.get("/xrpc/com.atproto.sync.listRepos", async (c) => {
 				await stub.configureAccount({
 					did: tenant.did,
 					signingKey: tenant.config.signingKey,
+					initialActive: !tenant.config.migrationPending,
 				});
 				const [status, accountStatus] = await Promise.all([
 					stub.repo().getStatus(),
@@ -1109,22 +1134,18 @@ app.post("/xrpc/com.atproto.identity.updateHandle", requireAuth, (c) =>
 app.post(
 	"/xrpc/com.atproto.identity.requestPlcOperationSignature",
 	requireAuth,
-	identity.requestPlcOperationSignature,
+	(c) => identity.requestPlcOperationSignature(c, getAccountDO(c.env)),
 );
-app.post(
-	"/xrpc/com.atproto.identity.signPlcOperation",
-	requireAuth,
-	identity.signPlcOperation,
+app.post("/xrpc/com.atproto.identity.signPlcOperation", requireAuth, (c) =>
+	identity.signPlcOperation(c, getAccountDO(c.env)),
 );
 app.post(
 	"/xrpc/com.atproto.identity.submitPlcOperation",
 	requireAuth,
 	identity.submitPlcOperation,
 );
-app.get(
-	"/xrpc/gg.mk.experimental.getMigrationToken",
-	requireAuth,
-	identity.getMigrationToken,
+app.get("/xrpc/gg.mk.experimental.getMigrationToken", requireAuth, (c) =>
+	identity.getMigrationToken(c, getAccountDO(c.env)),
 );
 
 // Standard invited account creation (multi-tenant). The recovery key is
@@ -1147,6 +1168,9 @@ app.post("/xrpc/com.atproto.server.createAccount", async (c) => {
 			password?: string;
 			inviteCode?: string;
 			verificationCode?: string;
+			did?: string;
+			plcOp?: unknown;
+			recoveryKey?: string;
 		}>()
 		.catch(() => ({}) as Record<string, never>);
 	const handle = body.handle?.toLowerCase();
@@ -1155,7 +1179,8 @@ app.post("/xrpc/com.atproto.server.createAccount", async (c) => {
 			{
 				error: "InvalidRequest",
 				message:
-					"A valid handle and a password of at least 12 characters are required",
+					passwordValidationError(body.password) ??
+					"A valid handle is required",
 			},
 			400,
 		);
@@ -1189,6 +1214,97 @@ app.post("/xrpc/com.atproto.server.createAccount", async (c) => {
 			{ error: "InvalidRequest", message: "Invalid email address" },
 			400,
 		);
+	}
+	if (body.did !== undefined) {
+		// Inbound migration: bind the existing DID instead of minting a
+		// new one. The service-auth JWT from the account's current PDS
+		// proves control of the DID; the account is created deactivated
+		// (migrationPending) for importRepo + PLC move + activateAccount.
+		if (!isDid(body.did) || !body.did.startsWith("did:plc:")) {
+			return c.json(
+				{
+					error: "InvalidRequest",
+					message: "Migration requires an existing did:plc",
+				},
+				400,
+			);
+		}
+		if (body.plcOp !== undefined) {
+			return c.json(
+				{
+					error: "InvalidRequest",
+					message:
+						"plcOp in createAccount is not supported; sign the PLC operation via the current PDS after creating the account",
+				},
+				400,
+			);
+		}
+		const authorization = c.req.header("Authorization") ?? "";
+		const serviceJwt = authorization.replace(/^Bearer /, "");
+		if (!serviceJwt || serviceJwt === authorization) {
+			return c.json(
+				{
+					error: "AuthenticationRequired",
+					message: "Migration requires a service-auth JWT from the current PDS",
+				},
+				401,
+			);
+		}
+		try {
+			await verifyMigrationServiceJwt(c.env, serviceJwt, body.did);
+		} catch (error) {
+			return c.json(
+				{
+					error: "AuthenticationRequired",
+					message:
+						error instanceof Error ? error.message : "Invalid service-auth JWT",
+				},
+				401,
+			);
+		}
+		const migrated = await createMigratedTenantAccount(c.env, {
+			invite: body.inviteCode,
+			did: body.did,
+			handle,
+			password: body.password,
+			email: body.email?.toLowerCase(),
+		});
+		if (!migrated.ok) {
+			return c.json(
+				{ error: migrated.error, message: migrated.message },
+				migrated.status,
+			);
+		}
+		const tenantEnv: PDSEnv = {
+			...c.env,
+			DID: migrated.did,
+			HANDLE: migrated.handle,
+			INITIAL_ACTIVE: "false",
+			SIGNING_KEY: migrated.signingKey,
+			JWT_SECRET: migrated.jwtSecret,
+		};
+		const accountDO = getAccountDO(tenantEnv, migrated.did);
+		await accountDO.configureAccount({
+			did: migrated.did,
+			signingKey: migrated.signingKey,
+			initialActive: false,
+		});
+		// No describeRepo here: it would lazily create an empty
+		// genesis repo that importRepo then has to overwrite.
+		if (body.email) {
+			await accountDO.account().setEmail(body.email.toLowerCase());
+		}
+		const { accessJwt, refreshJwt } = await server.issueSession(
+			{ env: tenantEnv } as never,
+			accountDO,
+			{},
+		);
+		return c.json({
+			accessJwt,
+			refreshJwt,
+			handle: migrated.handle,
+			did: migrated.did,
+		});
 	}
 	const result = await createTenantAccount(c.env, {
 		invite: body.inviteCode,
@@ -1295,7 +1411,7 @@ app.post("/xrpc/com.atproto.server.deleteAccount", requireAuth, async (c) => {
 	const passwordHash = storedPasswordHash ?? c.env.PASSWORD_HASH;
 	if (
 		typeof body.password !== "string" ||
-		!(await bcryptCompare(body.password, passwordHash))
+		!(await verifyPasswordHash(body.password, passwordHash))
 	) {
 		return c.json(
 			{
@@ -1382,7 +1498,7 @@ app.post("/xrpc/gg.mk.experimental.adminResetTotp", requireAuth, async (c) => {
 	const passwordHash = storedPasswordHash ?? c.env.PASSWORD_HASH;
 	if (
 		typeof body.password !== "string" ||
-		!(await bcryptCompare(body.password, passwordHash))
+		!(await verifyPasswordHash(body.password, passwordHash))
 	) {
 		return c.json(
 			{ error: "AuthenticationRequired", message: "Invalid password" },

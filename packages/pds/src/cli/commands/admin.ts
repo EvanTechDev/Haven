@@ -114,21 +114,33 @@ const inviteCommand = defineCommand({
 			type: "string",
 			description: "Expiry in days (1-30, default 7)",
 		},
+		permanent: {
+			type: "boolean",
+			description: "Create a multi-use invite that never expires",
+		},
 	},
 	async run({ args }) {
 		await runAdmin(args, async (ctx) => {
 			const body: Record<string, unknown> = {};
 			if (args.did) body.did = args.did;
 			if (args.days) body.expiresInDays = Number(args.days);
-			const data = await adminFetch<{ invite: string; expiresAt: string }>(
-				ctx,
-				"POST",
-				"/admin/invites",
-				{ body },
-			);
+			if (args.permanent) body.permanent = true;
+			const data = await adminFetch<{
+				invite: string;
+				expiresAt: string | null;
+				permanent?: boolean;
+			}>(ctx, "POST", "/admin/invites", { body });
 			console.log(pc.bold("Invite created"));
-			console.log(`  expires: ${data.expiresAt}`);
-			console.log(pc.yellow("\nOne-time invite token (shown once):"));
+			console.log(
+				`  expires: ${data.permanent ? "never (multi-use)" : data.expiresAt}`,
+			);
+			console.log(
+				pc.yellow(
+					data.permanent
+						? "\nPermanent invite token (shown once, keep it secret):"
+						: "\nOne-time invite token (shown once):",
+				),
+			);
 			console.log(data.invite);
 		});
 	},
@@ -163,10 +175,11 @@ const accountsCommand = defineCommand({
 async function promptPassword(provided?: string): Promise<string> {
 	if (provided) return provided;
 	const value = await p.password({
-		message: "Password (at least 12 characters, max 72 bytes):",
+		message: "Password (12-1024 characters):",
 		validate: (v) => {
-			if (v.length < 12) return "Password must be at least 12 characters";
-			if (new TextEncoder().encode(v).length > 72) return "Password too long";
+			if ([...v].length < 12) return "Password must be at least 12 characters";
+			if ([...v].length > 1024)
+				return "Password must be at most 1024 characters";
 		},
 	});
 	if (p.isCancel(value)) {

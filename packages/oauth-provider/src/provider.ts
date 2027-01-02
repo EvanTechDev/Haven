@@ -65,7 +65,23 @@ export interface OAuthProviderConfig {
 		authFactorToken?: string,
 	) => Promise<{ sub: string; handle: string } | null>;
 	/** Get the current user (if already authenticated) */
-	getCurrentUser?: () => Promise<{ sub: string; handle: string } | null>;
+	getCurrentUser?: (
+		request: Request,
+	) => Promise<{ sub: string; handle: string } | null>;
+	/** Accounts with a remembered browser session, most recent first. */
+	getRememberedUsers?: (
+		request: Request,
+	) => Promise<Array<{ sub: string; handle: string }>>;
+	/**
+	 * Called after a successful sign-in/consent; return a Set-Cookie
+	 * value to remember the account in this browser, or null.
+	 */
+	onUserAuthenticated?: (
+		user: { sub: string; handle: string },
+		request: Request,
+	) => Promise<string | null>;
+	/** Endpoint the account picker POSTs to when switching accounts. */
+	selectAccountUrl?: string;
 	/** Get passkey authentication options (returns null if no passkeys are registered) */
 	getPasskeyOptions?: () => Promise<Record<string, unknown> | null>;
 	/** Verify passkey authentication */
@@ -168,10 +184,10 @@ export class ATProtoOAuthProvider {
 		password: string,
 		authFactorToken?: string,
 	) => Promise<{ sub: string; handle: string } | null>;
-	private getCurrentUser?: () => Promise<{
-		sub: string;
-		handle: string;
-	} | null>;
+	private getCurrentUser?: OAuthProviderConfig["getCurrentUser"];
+	private getRememberedUsers?: OAuthProviderConfig["getRememberedUsers"];
+	private onUserAuthenticated?: OAuthProviderConfig["onUserAuthenticated"];
+	private selectAccountUrl?: string;
 	private getPasskeyOptions?: () => Promise<Record<string, unknown> | null>;
 	private verifyPasskey?: (
 		response: unknown,
@@ -308,6 +324,9 @@ export class ATProtoOAuthProvider {
 		);
 		this.verifyUser = config.verifyUser;
 		this.getCurrentUser = config.getCurrentUser;
+		this.getRememberedUsers = config.getRememberedUsers;
+		this.onUserAuthenticated = config.onUserAuthenticated;
+		this.selectAccountUrl = config.selectAccountUrl;
 		this.getPasskeyOptions = config.getPasskeyOptions;
 		this.verifyPasskey = config.verifyPasskey;
 		this.permissionSetResolver = config.permissionSetResolver;
@@ -501,11 +520,17 @@ export class ATProtoOAuthProvider {
 			);
 		}
 
-		// Check if user is authenticated
+		// Check if user is authenticated. prompt=login forces a fresh
+		// password entry even with a remembered browser session.
+		const forceLogin = (params.prompt ?? "").split(" ").includes("login");
 		let user: { sub: string; handle: string } | null = null;
-		if (this.getCurrentUser) {
-			user = await this.getCurrentUser();
+		if (!forceLogin && this.getCurrentUser) {
+			user = await this.getCurrentUser(request);
 		}
+		const rememberedUsers =
+			!forceLogin && this.getRememberedUsers
+				? await this.getRememberedUsers(request).catch(() => [])
+				: [];
 
 		// Get passkey options if user needs to log in
 		let passkeyOptions: Record<string, unknown> | null = null;
@@ -528,6 +553,12 @@ export class ATProtoOAuthProvider {
 			passkeyOptions: passkeyOptions ?? undefined,
 			bundles,
 			spaces,
+			rememberedAccounts: rememberedUsers.map((account) => ({
+				...account,
+				current: account.sub === user?.sub,
+			})),
+			selectAccountUrl: this.selectAccountUrl,
+			authorizeReturnTo: `${url.pathname}${url.search}`,
 		});
 
 		const csp = await getConsentUiCsp(passkeyAvailable);
@@ -595,8 +626,9 @@ export class ATProtoOAuthProvider {
 		// Get or verify user
 		let user: { sub: string; handle: string } | null = null;
 
-		if (this.getCurrentUser) {
-			user = await this.getCurrentUser();
+		const forceLogin = (params.prompt ?? "").split(" ").includes("login");
+		if (!forceLogin && !password && this.getCurrentUser) {
+			user = await this.getCurrentUser(request);
 		}
 
 		// High-risk grants need an explicit acknowledgement. The checkbox is
@@ -616,7 +648,7 @@ export class ATProtoOAuthProvider {
 		}
 
 		let loginError = "Invalid password";
-		if (!user && password && this.verifyUser) {
+		if (password && this.verifyUser) {
 			try {
 				user = await this.verifyUser(
 					password,
@@ -716,7 +748,16 @@ export class ATProtoOAuthProvider {
 			successUrl.searchParams.set("iss", this.issuer);
 		}
 
-		return Response.redirect(successUrl.toString(), 302);
+		const headers: Record<string, string> = {
+			Location: successUrl.toString(),
+		};
+		if (this.onUserAuthenticated) {
+			const cookie = await this.onUserAuthenticated(user, request).catch(
+				() => null,
+			);
+			if (cookie) headers["Set-Cookie"] = cookie;
+		}
+		return new Response(null, { status: 302, headers });
 	}
 
 	/**
@@ -1488,12 +1529,18 @@ export class ATProtoOAuthProvider {
 			redirectUrl.searchParams.set("iss", this.issuer);
 		}
 
+		const headers: Record<string, string> = {
+			"Content-Type": "application/json",
+		};
+		if (this.onUserAuthenticated) {
+			const cookie = await this.onUserAuthenticated(user, request).catch(
+				() => null,
+			);
+			if (cookie) headers["Set-Cookie"] = cookie;
+		}
 		return new Response(
 			JSON.stringify({ redirectUrl: redirectUrl.toString() }),
-			{
-				status: 200,
-				headers: { "Content-Type": "application/json" },
-			},
+			{ status: 200, headers },
 		);
 	}
 

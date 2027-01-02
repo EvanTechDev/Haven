@@ -616,6 +616,16 @@ export interface ConsentUIOptions {
 	 * resolution falls back to the raw NSID with a warning.
 	 */
 	spaces?: readonly SpaceScopeInfo[];
+	/** Accounts remembered in this browser (7-day sign-in session). */
+	rememberedAccounts?: ReadonlyArray<{
+		sub: string;
+		handle: string;
+		current?: boolean;
+	}>;
+	/** Endpoint the picker POSTs to when switching accounts. */
+	selectAccountUrl?: string;
+	/** Authorize URL to return to after switching accounts. */
+	authorizeReturnTo?: string;
 }
 
 /**
@@ -721,8 +731,32 @@ export function renderConsentUI(options: ConsentUIOptions): string {
 			<div class="buttons">
 				<button type="submit" name="action" value="allow" class="btn-allow"${allowDisabled}>Allow</button>
 				${denyButtonHtml}
-			</div>`;
+			</div>
+			<details class="password-option"${error ? " open" : ""}>
+				<summary>Use another account</summary>
+				<div class="password-fields">
+					${passwordInputHtml.replace(" required", "")}
+					${totpInputHtml}
+					<button type="submit" name="action" value="allow" class="btn-allow"${allowDisabled}>Sign in and allow</button>
+				</div>
+			</details>`;
 	}
+
+	const rememberedHtml =
+		options.rememberedAccounts && options.rememberedAccounts.length > 0
+			? `<div class="remembered-accounts">
+				<p class="permissions-title">Signed in on this browser</p>
+				${options.rememberedAccounts
+					.map((account) =>
+						account.current
+							? `<div class="remembered-account current"><span>@${escapeHtml(account.handle)}</span><span class="remembered-badge">current</span></div>`
+							: options.selectAccountUrl
+								? `<form method="POST" action="${escapeHtml(options.selectAccountUrl)}" class="remembered-account"><input type="hidden" name="did" value="${escapeHtml(account.sub)}" /><input type="hidden" name="return_to" value="${escapeHtml(options.authorizeReturnTo ?? authorizeUrl)}" /><button type="submit" class="remembered-switch">@${escapeHtml(account.handle)}</button></form>`
+								: `<div class="remembered-account"><span>@${escapeHtml(account.handle)}</span></div>`,
+					)
+					.join("")}
+			</div>`
+			: "";
 
 	// Render OAuth params as hidden form fields
 	const hiddenFieldsHtml = Object.entries(oauthParams)
@@ -1123,6 +1157,12 @@ button:active { transform: translateY(1px); }
 button:hover { opacity: .9; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .password-option { margin: 14px 0 !important; font-size: 13px; }
+.remembered-accounts { margin: 0 0 18px; }
+.remembered-account { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid #e4e4e7; border-radius: 12px; background: #fafafa; margin-top: 8px; font-size: 14px; font-weight: 600; }
+.remembered-account.current { border-color: #18181b; }
+.remembered-badge { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: #71717a; }
+.remembered-switch { background: none !important; color: inherit !important; text-align: left; padding: 0 !important; width: auto; }
+@media (prefers-color-scheme: dark) { .remembered-account { background: #1f1f23; border-color: #2e2e33; } .remembered-account.current { border-color: #fafafa; } }
 .password-fields { display: grid; gap: 12px; margin-top: 12px; }
 .passkey-status, .hint { font-size: 12px !important; color: #71717a !important; margin-top: 8px; }
 details { margin-top: 16px; border-top: 1px solid #e4e4e7; padding-top: 12px; font-size: 13px; }
@@ -1157,6 +1197,8 @@ code { background: #f4f4f5; padding: 2px 6px; border-radius: 6px; font-size: 12p
 		</div>
 
 		${errorHtml}
+
+		${rememberedHtml}
 
 		<form method="POST" action="${escapeHtml(authorizeUrl)}">
 			${hiddenFieldsHtml}
@@ -1313,6 +1355,12 @@ button:active { transform: translateY(1px); }
 button:hover { opacity: .9; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 .password-option { margin: 14px 0 !important; font-size: 13px; }
+.remembered-accounts { margin: 0 0 18px; }
+.remembered-account { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid #e4e4e7; border-radius: 12px; background: #fafafa; margin-top: 8px; font-size: 14px; font-weight: 600; }
+.remembered-account.current { border-color: #18181b; }
+.remembered-badge { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: #71717a; }
+.remembered-switch { background: none !important; color: inherit !important; text-align: left; padding: 0 !important; width: auto; }
+@media (prefers-color-scheme: dark) { .remembered-account { background: #1f1f23; border-color: #2e2e33; } .remembered-account.current { border-color: #fafafa; } }
 .password-fields { display: grid; gap: 12px; margin-top: 12px; }
 .passkey-status, .hint { font-size: 12px !important; color: #71717a !important; margin-top: 8px; }
 details { margin-top: 16px; border-top: 1px solid #e4e4e7; padding-top: 12px; font-size: 13px; }

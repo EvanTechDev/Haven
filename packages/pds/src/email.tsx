@@ -14,6 +14,7 @@ import {
 } from "@react-email/components";
 import { render } from "@react-email/render";
 import type { PDSEnv } from "./types.js";
+import { generateUserCode } from "./codes.js";
 
 export interface BrandedEmailOptions {
 	cta?: { label: string; url: string };
@@ -42,11 +43,7 @@ export function escapeEmailHtml(value: unknown): string {
 }
 
 export function generateEmailToken(): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(32));
-	return btoa(String.fromCharCode(...bytes))
-		.replaceAll("+", "-")
-		.replaceAll("/", "_")
-		.replaceAll("=", "");
+	return generateUserCode();
 }
 
 export async function hashEmailToken(token: string): Promise<string> {

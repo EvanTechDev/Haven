@@ -267,17 +267,28 @@ export class TenantDirectoryDurableObject extends DurableObject<PDSEnv> {
 				did TEXT PRIMARY KEY,
 				deleted_at INTEGER NOT NULL
 			);
+			CREATE TABLE IF NOT EXISTS web_sessions (
+				token_hash TEXT PRIMARY KEY,
+				did TEXT NOT NULL,
+				handle TEXT NOT NULL,
+				expires_at INTEGER NOT NULL,
+				created_at INTEGER NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS idx_web_sessions_did
+				ON web_sessions(did);
 			CREATE TABLE IF NOT EXISTS tenant_invites (
 				token_hash TEXT PRIMARY KEY,
 				did TEXT UNIQUE,
 				expires_at INTEGER NOT NULL,
-				used_at INTEGER
+				used_at INTEGER,
+				permanent INTEGER NOT NULL DEFAULT 0
 			);
 		`);
-		// Migrations: login-by-email index, token-index ageing.
+		// Migrations: login-by-email index, token-index ageing, permanent invites.
 		for (const ddl of [
 			"ALTER TABLE tenant_accounts ADD COLUMN email TEXT",
 			"ALTER TABLE tenant_token_index ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0",
+			"ALTER TABLE tenant_invites ADD COLUMN permanent INTEGER NOT NULL DEFAULT 0",
 		]) {
 			try {
 				this.ctx.storage.sql.exec(ddl);
@@ -294,13 +305,15 @@ export class TenantDirectoryDurableObject extends DurableObject<PDSEnv> {
 		tokenHash: string,
 		expiresAt: number,
 		did?: string,
+		permanent = false,
 	): Promise<void> {
 		this.initSchema();
 		this.ctx.storage.sql.exec(
-			"INSERT INTO tenant_invites (token_hash, did, expires_at) VALUES (?, ?, ?)",
+			"INSERT INTO tenant_invites (token_hash, did, expires_at, permanent) VALUES (?, ?, ?, ?)",
 			tokenHash,
 			did ?? null,
 			expiresAt,
+			permanent ? 1 : 0,
 		);
 	}
 
@@ -308,27 +321,94 @@ export class TenantDirectoryDurableObject extends DurableObject<PDSEnv> {
 		did: string | null;
 		expiresAt: number;
 		used: boolean;
+		permanent: boolean;
 	} | null> {
 		this.initSchema();
 		const row = this.ctx.storage.sql
 			.exec(
-				"SELECT did, expires_at, used_at FROM tenant_invites WHERE token_hash = ?",
+				"SELECT did, expires_at, used_at, permanent FROM tenant_invites WHERE token_hash = ?",
 				tokenHash,
 			)
 			.toArray()[0];
 		if (!row) return null;
+		const permanent = (row.permanent as number) !== 0;
 		return {
 			did: (row.did as string | null) ?? null,
 			expiresAt: row.expires_at as number,
-			used: row.used_at !== null,
+			// Permanent invites are multi-use and never expire, so they
+			// never read as used or expired to callers.
+			used: !permanent && row.used_at !== null,
+			permanent,
 		};
+	}
+
+	// ---------------------------------------------------------------
+	// Browser sign-in sessions (OAuth authorize + account portal).
+	// Opaque cookie tokens, hashed at rest, 7-day expiry, revocable
+	// per session or per account. Expired rows are pruned on write.
+	// ---------------------------------------------------------------
+
+	async createWebSession(
+		tokenHash: string,
+		did: string,
+		handle: string,
+		expiresAt: number,
+	): Promise<void> {
+		this.initSchema();
+		const now = Date.now();
+		this.ctx.storage.sql.exec(
+			"DELETE FROM web_sessions WHERE expires_at <= ?",
+			now,
+		);
+		this.ctx.storage.sql.exec(
+			"INSERT OR REPLACE INTO web_sessions (token_hash, did, handle, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
+			tokenHash,
+			did,
+			handle,
+			expiresAt,
+			now,
+		);
+	}
+
+	async getWebSession(
+		tokenHash: string,
+	): Promise<{ did: string; handle: string; expiresAt: number } | null> {
+		this.initSchema();
+		const row = this.ctx.storage.sql
+			.exec(
+				"SELECT did, handle, expires_at FROM web_sessions WHERE token_hash = ? AND expires_at > ?",
+				tokenHash,
+				Date.now(),
+			)
+			.toArray()[0];
+		if (!row) return null;
+		return {
+			did: row.did as string,
+			handle: row.handle as string,
+			expiresAt: row.expires_at as number,
+		};
+	}
+
+	async deleteWebSession(tokenHash: string): Promise<void> {
+		this.initSchema();
+		this.ctx.storage.sql.exec(
+			"DELETE FROM web_sessions WHERE token_hash = ?",
+			tokenHash,
+		);
+	}
+
+	async deleteWebSessionsForAccount(did: string): Promise<void> {
+		this.initSchema();
+		this.ctx.storage.sql.exec("DELETE FROM web_sessions WHERE did = ?", did);
 	}
 
 	async consumeInvite(tokenHash: string, did: string): Promise<boolean> {
 		this.initSchema();
 		const result = this.ctx.storage.sql.exec(
-			`UPDATE tenant_invites SET used_at = ?
-			 WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+			`UPDATE tenant_invites
+			 SET used_at = CASE WHEN permanent = 1 THEN used_at ELSE ? END
+			 WHERE token_hash = ?
+			   AND (permanent = 1 OR (used_at IS NULL AND expires_at > ?))
 			   AND (did IS NULL OR did = ?)`,
 			Date.now(),
 			tokenHash,
@@ -392,8 +472,10 @@ export class TenantDirectoryDurableObject extends DurableObject<PDSEnv> {
 				.toArray()[0];
 			if (owner && owner.did !== did) return "handle-taken";
 			const consumed = sql.exec(
-				`UPDATE tenant_invites SET used_at = ?
-				 WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+				`UPDATE tenant_invites
+				 SET used_at = CASE WHEN permanent = 1 THEN used_at ELSE ? END
+				 WHERE token_hash = ?
+				   AND (permanent = 1 OR (used_at IS NULL AND expires_at > ?))
 				   AND (did IS NULL OR did = ?)`,
 				Date.now(),
 				tokenHash,

@@ -3,10 +3,54 @@
  */
 import type { Keypair } from "@atproto/crypto";
 import { encode } from "@atcute/cbor";
+import { create as createCid, toString as cidToString } from "@atcute/cid";
 import { isDid, isHandle } from "@atcute/lexicons/syntax";
 import { base64url } from "jose";
 
 export const PLC_DIRECTORY = "https://plc.directory";
+
+/**
+ * Optional relay (e.g. a Vercel function) that forwards PLC directory
+ * requests from egress plc.directory does not block. Worker egress is
+ * regularly 525'd by plc.directory's Cloudflare front; when a relay is
+ * configured, directory requests go through it first and direct
+ * submission / pending retention remain the fallback.
+ */
+let plcRelay: { url: string; secret: string } | null = null;
+export function configurePlcRelay(
+	relay: { url?: string; secret?: string } | null,
+): void {
+	plcRelay =
+		relay?.url && relay?.secret
+			? { url: relay.url.replace(/\/+$/, ""), secret: relay.secret }
+			: null;
+}
+
+async function plcFetch(
+	url: string,
+	init: RequestInit = {},
+): Promise<Response> {
+	if (plcRelay && url.startsWith(PLC_DIRECTORY)) {
+		try {
+			const res = await fetch(
+				`${plcRelay.url}/api${url.slice(PLC_DIRECTORY.length)}`,
+				{
+					...init,
+					headers: {
+						...(init.headers as Record<string, string> | undefined),
+						authorization: `Bearer ${plcRelay.secret}`,
+					},
+				},
+			);
+			// A relay auth/config failure must not mask the directory:
+			// fall through to direct fetch.
+			if (res.status !== 401 && res.status !== 404) return res;
+		} catch {
+			// Relay unreachable; fall through to direct fetch.
+		}
+	}
+	return fetch(url, init);
+}
 
 /**
  * Headers for submitting a PLC operation (POST /{did}). An update (any
@@ -141,9 +185,149 @@ export async function createPlcIdentity(
 	return { did, operation };
 }
 
+function canonical(value: unknown): string {
+	if (Array.isArray(value)) {
+		return `[${value.map(canonical).join(",")}]`;
+	}
+	if (value && typeof value === "object") {
+		const entries = Object.entries(value as Record<string, unknown>)
+			.filter(([, v]) => v !== undefined)
+			.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+		return `{${entries
+			.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
+			.join(",")}}`;
+	}
+	return JSON.stringify(value) ?? "null";
+}
+
+/**
+ * Whether a signed operation's effect is already the DID's published
+ * state, making submission a no-op. Migration clients retry
+ * submitPlcOperation until it succeeds; when the operation was
+ * submitted out of band (or an earlier attempt actually landed), the
+ * retry must succeed instead of forwarding again — forwarding from a
+ * Worker regularly dies on plc.directory's Cloudflare front (525s),
+ * which would otherwise wedge the migration forever.
+ *
+ * The audit log is authoritative when reachable: the operation is in
+ * the log, or the latest operation carries identical content (a
+ * re-signed equivalent). When the log is unreachable, fall back to
+ * the Slingshot mini-doc: handle, PDS endpoint and signing key all
+ * matching the operation means its visible effect is published.
+ */
+export async function plcOperationLanded(
+	did: string,
+	operation: SignedPlcOperation,
+	plcUrl = PLC_DIRECTORY,
+): Promise<boolean> {
+	try {
+		const res = await plcFetch(
+			`${plcUrl}/${encodeURIComponent(did)}/log/audit`,
+			{
+				headers: {
+					accept: "application/json",
+					"user-agent": "Haven PDS (atproto; +https://pds2.xyehr.cn)",
+				},
+				signal: AbortSignal.timeout(5000),
+			},
+		);
+		if (res.ok) {
+			const log = (await res.json()) as PlcAuditLog[];
+			if (Array.isArray(log)) {
+				const live = log.filter((entry) => !entry.nullified);
+				if (
+					live.some(
+						(entry) => canonical(entry.operation) === canonical(operation),
+					)
+				) {
+					return true;
+				}
+				const latest = live[live.length - 1]?.operation;
+				if (latest?.type === "plc_operation") {
+					const content = (op: SignedPlcOperation) => ({
+						rotationKeys: op.rotationKeys,
+						verificationMethods: op.verificationMethods,
+						alsoKnownAs: op.alsoKnownAs,
+						services: op.services,
+					});
+					return canonical(content(latest)) === canonical(content(operation));
+				}
+				return false;
+			}
+		}
+	} catch {
+		// Audit log unreachable; fall through to the mini-doc check.
+	}
+	try {
+		const url = new URL(
+			"/xrpc/com.bad-example.identity.resolveMiniDoc",
+			"https://slingshot.microcosm.blue",
+		);
+		url.searchParams.set("identifier", did);
+		const res = await fetch(url, {
+			headers: { accept: "application/json" },
+			signal: AbortSignal.timeout(5000),
+		});
+		if (!res.ok) return false;
+		const mini = (await res.json()) as {
+			did?: string;
+			handle?: string;
+			pds?: string;
+			signing_key?: string;
+		};
+		if (mini.did !== did || !mini.pds || !mini.signing_key) return false;
+		const endpoint = operation.services?.atproto_pds?.endpoint;
+		const signingKey = operation.verificationMethods?.atproto;
+		if (!endpoint || !signingKey) return false;
+		if (mini.pds !== endpoint) return false;
+		if (`did:key:${mini.signing_key}` !== signingKey) return false;
+		const firstHandle = operation.alsoKnownAs?.find((uri) =>
+			uri.startsWith("at://"),
+		);
+		// Slingshot reports "handle.invalid" until it re-verifies the
+		// handle against DNS, which lags a just-landed operation; that
+		// placeholder must not veto an endpoint + signing-key match.
+		if (
+			firstHandle &&
+			mini.handle &&
+			mini.handle !== "handle.invalid" &&
+			firstHandle !== `at://${mini.handle}`
+		) {
+			return false;
+		}
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * A PLC submission failure. `transient` failures (gateway errors such
+ * as the 525s plc.directory's Cloudflare front returns to Worker
+ * egress, rate limits, network errors, 200 block pages) say nothing
+ * about the operation itself: the signed operation stays valid and
+ * can be submitted later from somewhere the directory is reachable.
+ * Non-transient failures are the directory rejecting the operation
+ * (bad signature, stale prev, ...), which retrying cannot fix.
+ */
+export class PlcDirectoryError extends Error {
+	readonly status: number | undefined;
+	readonly transient: boolean;
+	constructor(
+		message: string,
+		options: { status?: number; transient: boolean },
+	) {
+		super(message);
+		this.name = "PlcDirectoryError";
+		this.status = options.status;
+		this.transient = options.transient;
+	}
+}
+
 /**
  * Submit a signed PLC operation to the directory.
- * Throws when the directory rejects the operation.
+ * Throws PlcDirectoryError when submission fails. Idempotent: an
+ * operation that already landed resolves without forwarding.
  */
 export async function submitPlcOperation(
 	did: string,
@@ -153,31 +337,64 @@ export async function submitPlcOperation(
 	if (!isDid(did) || !did.startsWith("did:plc:")) {
 		throw new Error("A valid did:plc identifier is required");
 	}
-	let lastError: Error | null = null;
+	if (await plcOperationLanded(did, operation, plcUrl)) return;
+	let lastError: PlcDirectoryError | null = null;
 	for (let attempt = 0; attempt < 4; attempt++) {
 		if (attempt > 0) {
 			await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+			// It may have landed out of band while forwarding failed.
+			if (await plcOperationLanded(did, operation, plcUrl)) return;
 		}
 		let response: Response;
 		try {
-			response = await fetch(`${plcUrl}/${encodeURIComponent(did)}`, {
+			response = await plcFetch(`${plcUrl}/${encodeURIComponent(did)}`, {
 				method: "POST",
 				headers: plcSubmitHeaders(operation),
 				body: JSON.stringify(operation),
 			});
 		} catch (error) {
-			lastError = error instanceof Error ? error : new Error(String(error));
+			lastError = new PlcDirectoryError(
+				error instanceof Error ? error.message : String(error),
+				{ transient: true },
+			);
 			continue;
 		}
-		if (response.ok) return;
 		const detail = await response.text();
-		lastError = new Error(
+		// plc.directory answers a successful submission with the plain
+		// text "OK". A 2xx with any other body is not a submission: the
+		// directory sits behind Cloudflare, whose challenge/block pages
+		// can return 200 to shared Worker egress IPs without the
+		// operation ever reaching the directory. Treating that as
+		// success strands the account with no DID and no retained
+		// genesis operation to retry.
+		if (response.ok && detail.trim() === "OK") return;
+		if (response.ok) {
+			lastError = new PlcDirectoryError(
+				`PLC directory returned ${response.status} without confirming the operation (unexpected body, likely an intermediary block page)`,
+				{ status: response.status, transient: true },
+			);
+			continue;
+		}
+		lastError = new PlcDirectoryError(
 			`PLC directory rejected the operation (${response.status})${detail ? `: ${detail}` : ""}`,
+			{
+				status: response.status,
+				transient: response.status >= 500 || response.status === 429,
+			},
 		);
 		// Only retry transient gateway / rate-limit failures.
-		if (response.status < 500) break;
+		if (!lastError.transient) break;
 	}
-	throw lastError ?? new Error("PLC directory submission failed");
+	// Forwarding failed, but the operation may have landed anyway
+	// (submitted out of band, or an attempt reached the directory
+	// behind a gateway error). Re-check before reporting failure.
+	if (await plcOperationLanded(did, operation, plcUrl)) return;
+	throw (
+		lastError ??
+		new PlcDirectoryError("PLC directory submission failed", {
+			transient: true,
+		})
+	);
 }
 
 function encodeBase32(bytes: Uint8Array): string {
@@ -214,21 +431,75 @@ export function withHandle(alsoKnownAs: string[], handle: string): string[] {
 		.filter((uri, i) => uri !== aka || i === first);
 }
 
+/** CID of a signed operation, as plc.directory reports it in the log. */
+export async function plcOperationCid(
+	operation: SignedPlcOperation,
+): Promise<string> {
+	return cidToString(await createCid(0x71, encode(operation)));
+}
+
+const PLC_FETCH_HEADERS = {
+	accept: "application/json",
+	"user-agent": "Haven PDS (atproto; +https://pds2.xyehr.cn)",
+};
+
 /**
  * Get the most recent non-nullified operation for a DID, or null if the
  * log cannot be fetched.
+ *
+ * Worker egress to plc.directory is regularly blocked by its
+ * Cloudflare front (525s, 429s, 200 block pages), and a bare single
+ * fetch made signPlcOperation fail with "Could not fetch current PLC
+ * state" mid-migration. Retry transient failures with a descriptive
+ * User-Agent, then fall back to /log/last (the latest operation only,
+ * CID computed locally). A Slingshot mini-doc cannot substitute here:
+ * it carries no prev CID or rotation keys, so no valid update
+ * operation can be built from it. Callers that host the account
+ * should additionally cache the last operation they saw (see
+ * resolveLatestPlcOperation in tenant-admin) for when the directory
+ * is unreachable from the Worker at all.
  */
 export async function getLatestPlcOperation(
 	did: string,
 	plcUrl = PLC_DIRECTORY,
 ): Promise<PlcAuditLog | null> {
-	try {
-		const res = await fetch(`${plcUrl}/${did}/log/audit`);
-		if (!res.ok) {
-			return null;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		if (attempt > 0) {
+			await new Promise((resolve) => setTimeout(resolve, attempt * 500));
 		}
-		const log = (await res.json()) as PlcAuditLog[];
-		return log.filter((op) => !op.nullified).pop() ?? null;
+		try {
+			const res = await plcFetch(`${plcUrl}/${did}/log/audit`, {
+				headers: PLC_FETCH_HEADERS,
+				signal: AbortSignal.timeout(5000),
+			});
+			if (res.ok) {
+				const log = (await res.json()) as PlcAuditLog[];
+				if (Array.isArray(log)) {
+					return log.filter((op) => !op.nullified).pop() ?? null;
+				}
+				// 200 with a non-log body is an intermediary block page.
+				continue;
+			}
+			if (res.status < 500 && res.status !== 429) break;
+		} catch {
+			// Network failure / timeout / unparseable body; retry.
+		}
+	}
+	try {
+		const res = await plcFetch(`${plcUrl}/${did}/log/last`, {
+			headers: PLC_FETCH_HEADERS,
+			signal: AbortSignal.timeout(5000),
+		});
+		if (!res.ok) return null;
+		const operation = (await res.json()) as SignedPlcOperation;
+		if (operation?.type !== "plc_operation" || !operation.sig) return null;
+		return {
+			did,
+			operation,
+			cid: await plcOperationCid(operation),
+			nullified: false,
+			createdAt: "",
+		};
 	} catch {
 		return null;
 	}

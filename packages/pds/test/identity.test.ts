@@ -146,14 +146,22 @@ describe("Identity Endpoints", () => {
 				sig: "AAAA",
 			};
 
+			const plcDid = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+			let posts = 0;
 			const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
 				const href = typeof url === "string" ? url : url.toString();
-				expect(href).toBe(`https://plc.directory/${env.DID}`);
-				expect(init?.method).toBe("POST");
+				if (init?.method !== "POST") {
+					// Idempotency pre-checks: audit log + Slingshot.
+					return new Response("not found", { status: 404 });
+				}
+				posts++;
+				expect(href).toBe(
+					`https://plc.directory/${encodeURIComponent(plcDid)}`,
+				);
 				// An update: rate-limited per identifier, not per (shared) IP.
 				expect(new Headers(init?.headers).get("If-Match")).toBe("*");
 				expect(JSON.parse(init?.body as string)).toEqual(operation);
-				return new Response(null, { status: 200 });
+				return new Response("OK");
 			});
 			vi.stubGlobal("fetch", fetchMock);
 
@@ -169,10 +177,10 @@ describe("Identity Endpoints", () => {
 						body: JSON.stringify({ operation }),
 					},
 				),
-				env,
+				{ ...env, DID: plcDid },
 			);
 
-			expect(fetchMock).toHaveBeenCalledTimes(1);
+			expect(posts).toBe(1);
 			expect(response.status).toBe(200);
 		});
 
@@ -538,7 +546,7 @@ describe("com.atproto.identity.updateHandle", () => {
 				if (url.origin === "https://plc.directory") {
 					if (init?.method === "POST") {
 						posted.push(JSON.parse(init.body as string));
-						return opts.plcPostResponse ?? new Response(null, { status: 200 });
+						return opts.plcPostResponse ?? new Response("OK");
 					}
 					if (url.pathname === `/${PLC_DID}/log/audit` && opts.plcOperation) {
 						return Response.json([
@@ -938,7 +946,7 @@ describe("com.atproto.identity.updateHandle", () => {
 				{ handle: NEW_HANDLE },
 				{ env: plcEnv },
 			);
-			expect(response.status).toBe(400);
+			expect(response.status).toBe(502);
 			const body = (await response.json()) as { error: string };
 			expect(body.error).toBe("PlcDirectoryError");
 

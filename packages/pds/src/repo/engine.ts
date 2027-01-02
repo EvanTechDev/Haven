@@ -886,11 +886,26 @@ export class RepoEngine {
 		const isActive = await this.storage.getActive();
 		const existingRoot = await this.storage.getRoot();
 
+		let overwroteEmptyGenesis = false;
 		if (isActive && existingRoot) {
-			// Account is active - reject import to prevent accidental overwrites
-			throw new Error(
-				"Repository already exists. Cannot import over existing repository.",
-			);
+			// An active repo with records must never be overwritten.
+			// But a migration tenant may have an empty genesis repo
+			// (lazily created by a describeRepo/checkAccountStatus
+			// before importRepo); importing over that empty shell is
+			// the official migration flow, so allow it and leave the
+			// account deactivated until activateAccount.
+			const existing = await Repo.load(this.storage, existingRoot);
+			let hasRecords = false;
+			for await (const _record of existing.walkRecords()) {
+				hasRecords = true;
+				break;
+			}
+			if (hasRecords) {
+				throw new Error(
+					"Repository already exists. Cannot import over existing repository.",
+				);
+			}
+			overwroteEmptyGenesis = true;
 		}
 
 		// If deactivated and repo exists, clear it first
@@ -925,6 +940,9 @@ export class RepoEngine {
 		}
 
 		this.initialized = true;
+		if (overwroteEmptyGenesis) {
+			await this.storage.setActive(false);
+		}
 
 		// Extract blob references and collection names from all imported records
 		const seenCollections = new Set<string>();

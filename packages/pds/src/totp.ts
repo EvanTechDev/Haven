@@ -8,6 +8,8 @@
  * refuse replays of the same (or an older) step.
  */
 
+import { generateUserCode } from "./codes";
+
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 export const TOTP_STEP_SECONDS = 30;
 export const TOTP_DIGITS = 6;
@@ -134,22 +136,19 @@ export async function verifyTotpCode(
 }
 
 /**
- * One-time backup codes: 10 codes of the form xxxx-xxxx (lowercase
- * alphanumerics, ~41 bits each). Only SHA-256 hashes are stored.
+ * One-time backup codes in the unified XXXXX-XXXXX format.
+ * Only SHA-256 hashes are stored.
  */
 export function generateBackupCodes(count = 10): string[] {
-	const chars = "abcdefghjkmnpqrstuvwxyz23456789";
-	const codes: string[] = [];
-	for (let i = 0; i < count; i++) {
-		const bytes = crypto.getRandomValues(new Uint8Array(8));
-		const raw = [...bytes].map((b) => chars[b % chars.length]).join("");
-		codes.push(`${raw.slice(0, 4)}-${raw.slice(4)}`);
-	}
-	return codes;
+	return Array.from({ length: count }, () => generateUserCode());
 }
 
 export async function hashBackupCode(code: string): Promise<string> {
-	const normalized = code.toLowerCase().replace(/[\s-]/g, "");
+	const compact = code.replace(/[\s-]/g, "");
+	// New XXXXX-XXXXX codes hash uppercase; legacy xxxx-xxxx codes
+	// were hashed lowercase and stay verifiable until used.
+	const normalized =
+		compact.length === 10 ? compact.toUpperCase() : compact.toLowerCase();
 	const digest = await crypto.subtle.digest(
 		"SHA-256",
 		new TextEncoder().encode(normalized),
@@ -162,7 +161,8 @@ export async function hashBackupCode(code: string): Promise<string> {
 /** True when the supplied factor looks like a backup code, not a TOTP code. */
 export function looksLikeBackupCode(code: string): boolean {
 	return (
-		/^[a-z0-9]{4}-?[a-z0-9]{4}$/i.test(code.trim()) &&
-		!/^\d{6}$/.test(code.trim())
+		/^[a-z0-9]{4}-?[a-z0-9]{4}$|^[a-z2-9]{5}-?[a-z2-9]{5}$/i.test(
+			code.trim(),
+		) && !/^\d{6}$/.test(code.trim())
 	);
 }

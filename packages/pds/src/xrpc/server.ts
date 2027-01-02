@@ -1,5 +1,7 @@
 import type { Context } from "hono";
-import { hash as bcryptHash } from "bcryptjs";
+import { hashPassword } from "../password";
+import { normalizeUserCode } from "../codes";
+import { createWebSession, revokeWebSession } from "../web-session";
 import type { AccountDurableObject } from "../account-do";
 import { getHandle } from "./identity";
 import { createServiceJwt, getSigningKeypair } from "../service-auth";
@@ -336,7 +338,7 @@ export async function createSession(
 		scope: appPasswordScope,
 	});
 
-	return c.json({
+	const response = c.json({
 		accessJwt,
 		refreshJwt,
 		handle,
@@ -346,6 +348,18 @@ export async function createSession(
 		active: status.active,
 		...(status.active ? {} : { status: status.status ?? "deactivated" }),
 	});
+	// Remember browser sign-ins for 7 days (OAuth authorize + account
+	// portal). App passwords are for non-interactive clients: no cookie.
+	if (!usedAppPassword) {
+		const cookie = await createWebSession(
+			c.env,
+			c.req.raw,
+			c.env.DID,
+			handle,
+		).catch(() => null);
+		if (cookie) response.headers.append("Set-Cookie", cookie);
+	}
+	return response;
 }
 
 /**
@@ -545,7 +559,12 @@ export async function deleteSession(
 			}
 		}
 	}
-	return c.json({});
+	const response = c.json({});
+	const cookie = await revokeWebSession(c.env, c.req.raw, c.env.DID).catch(
+		() => null,
+	);
+	if (cookie) response.headers.append("Set-Cookie", cookie);
+	return response;
 }
 
 /**
@@ -914,7 +933,10 @@ export async function updateEmail(
 		}
 		const consumed = await accountDO
 			.account()
-			.consumeEmailToken(await hashEmailToken(body.token), "confirm_email");
+			.consumeEmailToken(
+				await hashEmailToken(normalizeUserCode(body.token)),
+				"confirm_email",
+			);
 		if (
 			!consumed ||
 			consumed.did !== c.env.DID ||
@@ -1042,7 +1064,7 @@ export async function createAppPassword(
 	}
 
 	const password = generateAppPassword();
-	const passwordHash = await bcryptHash(password, 10);
+	const passwordHash = await hashPassword(password);
 
 	await accountDO.account().saveAppPassword(name, passwordHash, scope);
 

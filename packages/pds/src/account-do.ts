@@ -20,6 +20,8 @@ import { isDid } from "@atcute/lexicons/syntax";
 interface AccountIdentity {
 	did: string;
 	signingKey: string;
+	/** Migration tenants start deactivated until activateAccount. */
+	initialActive?: boolean;
 }
 
 /**
@@ -68,6 +70,14 @@ export class AccountDurableObject extends DurableObject<PDSEnv> {
 			throw new Error("A valid DID and signing key are required");
 		}
 		this.wiped = false;
+		if (identity.initialActive === false && this.storageInitialized) {
+			// Migration tenant: the repo must stay deactivated until
+			// activateAccount, regardless of how storage was first
+			// initialized (the tenant INITIAL_ACTIVE override never
+			// reaches the DO env).
+			await this.ensureStorageInitialized();
+			await this.storage!.setActive(false);
+		}
 		if (this.storageInitialized) {
 			if (
 				this.accountIdentity?.did !== identity.did ||
@@ -209,9 +219,10 @@ export class AccountDurableObject extends DurableObject<PDSEnv> {
 
 				// Determine initial active state from env var (default true for new accounts)
 				const initialActive =
-					this.env.INITIAL_ACTIVE === undefined ||
-					this.env.INITIAL_ACTIVE === "true" ||
-					this.env.INITIAL_ACTIVE === "1";
+					this.accountIdentity.initialActive ??
+					(this.env.INITIAL_ACTIVE === undefined ||
+						this.env.INITIAL_ACTIVE === "true" ||
+						this.env.INITIAL_ACTIVE === "1");
 
 				this.storage = new SqliteRepoStorage(this.ctx.storage.sql);
 				this.storage.initSchema(initialActive);
