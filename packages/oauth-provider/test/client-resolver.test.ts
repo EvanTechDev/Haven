@@ -254,6 +254,8 @@ describe("ClientResolver", () => {
 				redirectUris: ["https://example.com/callback"],
 				tokenEndpointAuthMethod: "private_key_jwt",
 				jwksUri: "https://example.com/jwks",
+				// Inline keys already persisted: no JWKS backfill fetch.
+				jwks: { keys: [{ kty: "EC", kid: "k1" } as never] },
 				cachedAt: Date.now(),
 			};
 

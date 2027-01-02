@@ -434,19 +434,30 @@ export function createSpacesApp(deps: SpacesAppDeps): Hono {
 		const auth = c.req.header("Authorization");
 		if (!auth) {
 			return c.json(
-				{ error: "AuthMissing", message: "Authorization header required" },
+				{ error: "AuthMissing", message: "Authentication Required" },
 				401,
 			);
 		}
+		const authParts = auth.split(" ");
+		if (authParts.length !== 2 || !authParts[0] || !authParts[1]) {
+			return c.json(
+				{ error: "InvalidToken", message: "Malformed authorization header" },
+				400,
+			);
+		}
+		const scheme = authParts[0].toLowerCase();
 
-		if (auth.startsWith("DPoP ")) {
+		if (scheme === "dpop") {
 			const provider = getProvider(env);
 			const tokenData = await provider.verifyAccessToken(c.req.raw);
 			if (!tokenData) {
 				return c.json(
 					{
-						error: "AuthenticationRequired",
-						message: "Invalid OAuth access token",
+						error: "invalid_token",
+						message:
+							authParts[1].split(".").length !== 3
+								? "Malformed token"
+								: "Invalid access token",
 					},
 					401,
 				);
@@ -469,13 +480,22 @@ export function createSpacesApp(deps: SpacesAppDeps): Hono {
 			};
 		}
 
-		if (!auth.startsWith("Bearer ")) {
+		if (scheme === "atproto-space-credential") {
 			return c.json(
-				{ error: "AuthMissing", message: "Invalid authorization scheme" },
-				401,
+				{ error: "InvalidToken", message: "Unexpected authorization type" },
+				400,
 			);
 		}
-		const token = auth.slice(7);
+		if (scheme !== "bearer") {
+			return c.json(
+				{
+					error: "InvalidToken",
+					message: `Unsupported authorization type: ${authParts[0]}`,
+				},
+				400,
+			);
+		}
+		const token = authParts[1];
 
 		if (token === env.AUTH_TOKEN) {
 			return { did: env.DID, fullTrust: true, allowsSpace: () => true };
@@ -526,11 +546,8 @@ export function createSpacesApp(deps: SpacesAppDeps): Hono {
 		}
 
 		return c.json(
-			{
-				error: "AuthenticationRequired",
-				message: "Invalid authentication token",
-			},
-			401,
+			{ error: "InvalidToken", message: "Token could not be verified" },
+			400,
 		);
 	}
 

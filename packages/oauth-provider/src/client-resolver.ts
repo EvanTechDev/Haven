@@ -9,6 +9,7 @@ import {
 	type OAuthClientMetadata,
 } from "@atproto/oauth-types";
 import type { ClientMetadata, OAuthStorage, JWK } from "./storage.js";
+import { fetchRemoteJwks } from "./client-auth.js";
 
 export type { OAuthClientMetadata };
 
@@ -165,8 +166,10 @@ export class ClientResolver {
 			);
 		}
 
+		let staleCached: ClientMetadata | null = null;
 		if (this.storage) {
 			const cached = await this.storage.getClient(clientId);
+			staleCached = cached;
 			// Check cache validity: must have timestamp, not expired, and have auth method set
 			// (entries without tokenEndpointAuthMethod are from before we added that field)
 			if (
@@ -175,6 +178,19 @@ export class ClientResolver {
 				Date.now() - cached.cachedAt < this.cacheTtl &&
 				cached.tokenEndpointAuthMethod !== undefined
 			) {
+				// Backfill persisted JWKS for clients cached before
+				// prefetching existed (or whose prefetch failed), so
+				// assertion verification stops depending on a live
+				// fetch to the client's host.
+				if (!cached.jwks?.keys?.length && cached.jwksUri) {
+					try {
+						const remote = await fetchRemoteJwks(cached.jwksUri, this.fetchFn);
+						cached.jwks = remote as unknown as { keys: JWK[] };
+						await this.storage.saveClient(clientId, cached);
+					} catch {
+						// Verification retries the fetch at use time.
+					}
+				}
 				return cached;
 			}
 		}
@@ -187,21 +203,48 @@ export class ClientResolver {
 			);
 		}
 
-		let response: Response;
-		try {
-			response = await this.fetchFn(metadataUrl, {
-				headers: {
-					Accept: "application/json",
-				},
-			});
-		} catch (e) {
+		// Workers egress from shared IPs and some client hosts
+		// intermittently refuse those fetches; retry transient
+		// failures with a descriptive User-Agent, and fall back to
+		// the stale cached metadata rather than failing the login.
+		let response: Response | undefined;
+		let fetchError: unknown;
+		for (let attempt = 0; attempt < 3 && !response; attempt++) {
+			if (attempt > 0) {
+				await new Promise((r) => setTimeout(r, attempt * 400));
+			}
+			try {
+				const res = await this.fetchFn(metadataUrl, {
+					headers: {
+						Accept: "application/json",
+						"User-Agent":
+							"Haven PDS (atproto OAuth client; +https://pds2.xyehr.cn)",
+					},
+					signal: AbortSignal.timeout(5000),
+				});
+				if (res.ok || (res.status !== 429 && res.status < 500)) {
+					response = res;
+				} else {
+					fetchError = new Error(`status ${res.status}`);
+				}
+			} catch (e) {
+				fetchError = e;
+			}
+		}
+		if (!response) {
+			if (staleCached?.tokenEndpointAuthMethod !== undefined) {
+				return staleCached;
+			}
 			throw new ClientResolutionError(
-				`Failed to fetch client metadata: ${e}`,
+				`Failed to fetch client metadata: ${fetchError}`,
 				"invalid_client",
 			);
 		}
 
 		if (!response.ok) {
+			if (staleCached?.tokenEndpointAuthMethod !== undefined) {
+				return staleCached;
+			}
 			throw new ClientResolutionError(
 				`Client metadata fetch failed with status ${response.status}`,
 				"invalid_client",
@@ -241,6 +284,26 @@ export class ClientResolver {
 			scope: doc.scope,
 			cachedAt: Date.now(),
 		};
+
+		// Prefetch remote JWKS and persist the keys inline: the
+		// stored copy (Durable Object) survives isolate restarts, so
+		// assertion verification does not depend on a live fetch to
+		// the client's host on every login. Best-effort — on failure
+		// keep any previously stored keys for the same jwks_uri, and
+		// verification still retries the fetch at use time.
+		if (!metadata.jwks?.keys?.length && metadata.jwksUri) {
+			try {
+				const remote = await fetchRemoteJwks(metadata.jwksUri, this.fetchFn);
+				metadata.jwks = remote as unknown as { keys: JWK[] };
+			} catch {
+				if (
+					staleCached?.jwks?.keys?.length &&
+					staleCached.jwksUri === metadata.jwksUri
+				) {
+					metadata.jwks = staleCached.jwks;
+				}
+			}
+		}
 
 		if (this.storage) {
 			await this.storage.saveClient(clientId, metadata);

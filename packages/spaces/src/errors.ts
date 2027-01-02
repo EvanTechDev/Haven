@@ -40,6 +40,8 @@ export const SPACE_ERROR_CODES = [
 	// Space credential authentication failures, named as the reference
 	// names them (all 401).
 	"MissingJwt",
+	"AuthMissing",
+	"InvalidToken",
 	"BadJwt",
 	"BadJwtType",
 	"BadJwtIss",
@@ -77,6 +79,8 @@ const ERROR_STATUS: Partial<Record<SpaceErrorCode, number>> = {
 	UpstreamFailure: 502,
 	InvalidClientAttestation: 401,
 	MissingJwt: 401,
+	AuthMissing: 401,
+	InvalidToken: 400,
 	BadJwt: 401,
 	BadJwtType: 401,
 	BadJwtIss: 401,

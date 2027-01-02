@@ -98,12 +98,22 @@ export async function verifySpaceCredentialAuth(
 	space: SpaceRef,
 	opts: VerifyCredentialOpts,
 ): Promise<SpaceCredentialResult> {
-	const authorization = splitAuthorization(opts.headers.authorization);
-	if (
-		!authorization ||
-		authorization.scheme !== SPACE_CREDENTIAL_SCHEME.toLowerCase()
-	) {
-		throw new SpaceError("MissingJwt", "Missing space credential");
+	const rawAuthorization = opts.headers.authorization;
+	if (!rawAuthorization) {
+		throw new SpaceError("MissingJwt", "missing space credential");
+	}
+	const authorization = splitAuthorization(rawAuthorization);
+	if (!authorization) {
+		throw new SpaceError("InvalidToken", "Malformed authorization header");
+	}
+	if (authorization.scheme !== SPACE_CREDENTIAL_SCHEME.toLowerCase()) {
+		if (authorization.scheme === "bearer" || authorization.scheme === "dpop") {
+			throw new SpaceError("MissingJwt", "missing space credential");
+		}
+		throw new SpaceError(
+			"InvalidToken",
+			`Unsupported authorization type: ${rawAuthorization.split(" ")[0]}`,
+		);
 	}
 
 	let payload;

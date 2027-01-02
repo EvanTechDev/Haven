@@ -1505,8 +1505,22 @@ export function createSpaceRoutes(host: SpaceRoutesHost): Hono {
 				clientAttestation?: string;
 				notify?: unknown;
 			}>();
+			if (typeof body.space !== "string" || body.space.length === 0) {
+				throw new SpaceError(
+					"InvalidRequest",
+					'Missing required key "space" at $',
+				);
+			}
 			const ref = requireSpaceUri(body.space);
-			requireString(body.credentialKey, "credentialKey");
+			if (
+				typeof body.credentialKey !== "string" ||
+				body.credentialKey.length === 0
+			) {
+				throw new SpaceError(
+					"InvalidRequest",
+					'Missing required key "credentialKey" at $',
+				);
+			}
 			if (!isP256DidKey(body.credentialKey!)) {
 				throw new SpaceError(
 					"InvalidRequest",
@@ -2287,14 +2301,40 @@ export function createSpaceRoutes(host: SpaceRoutesHost): Hono {
 		lxm: string,
 	): Promise<{ iss: string; aud: string } | Response> {
 		const authHeader = c.req.header("Authorization");
-		if (!authHeader?.startsWith("Bearer ")) {
+		if (!authHeader) {
+			return c.json({ error: "MissingJwt", message: "missing jwt" }, 401);
+		}
+		const parts = authHeader.split(" ");
+		if (parts.length !== 2 || !parts[0] || !parts[1]) {
 			return c.json(
-				{ error: "AuthenticationRequired", message: "Service auth required" },
-				401,
+				{ error: "InvalidToken", message: "Malformed authorization header" },
+				400,
 			);
 		}
+		const scheme = parts[0].toLowerCase();
+		if (scheme === "dpop") {
+			return c.json({ error: "MissingJwt", message: "missing jwt" }, 401);
+		}
+		if (scheme === "atproto-space-credential") {
+			return c.json(
+				{ error: "InvalidToken", message: "Unexpected authorization type" },
+				400,
+			);
+		}
+		if (scheme !== "bearer") {
+			return c.json(
+				{
+					error: "InvalidToken",
+					message: `Unsupported authorization type: ${parts[0]}`,
+				},
+				400,
+			);
+		}
+		if (parts[1].split(".").length !== 3) {
+			return c.json({ error: "BadJwt", message: "poorly formatted jwt" }, 401);
+		}
 		try {
-			return await host.verifyServiceJwt(authHeader.slice(7), lxm);
+			return await host.verifyServiceJwt(parts[1], lxm);
 		} catch (err) {
 			return c.json(
 				{

@@ -57,6 +57,129 @@ export interface ClientAuthOptions {
 }
 
 /**
+ * Remote JWKS fetching with retry + in-isolate cache.
+ *
+ * Workers egress from shared IPs, and some client hosts (Google
+ * Frontend in Tangled's case) intermittently refuse or rate-limit
+ * those fetches even though the JWKS URL is up — the same failure
+ * mode that hit plc.directory. A single bare fetch made every
+ * private_key_jwt login from such a client fail with
+ * "Failed to fetch client JWKS". So: descriptive User-Agent, up to
+ * three attempts with backoff on network errors / 429 / 5xx, a
+ * one-hour in-isolate cache, and stale-cache fallback when a
+ * refresh fails (keys rotate rarely; a stale key set still
+ * verifies assertions signed before rotation, and a rotated key
+ * fails verification loudly rather than silently).
+ */
+export type RemoteJwks = { keys: Record<string, unknown>[] };
+
+const JWKS_CACHE_TTL_MS = 60 * 60 * 1000;
+const jwksCache = new Map<string, { jwks: RemoteJwks; expires: number }>();
+
+const CLIENT_FETCH_HEADERS = {
+	Accept: "application/json",
+	"User-Agent": "Haven PDS (atproto OAuth client; +https://pds2.xyehr.cn)",
+};
+
+export async function fetchRemoteJwks(
+	jwksUri: string,
+	fetchFn: typeof globalThis.fetch = globalThis.fetch.bind(globalThis),
+): Promise<RemoteJwks> {
+	let jwksUrl: URL;
+	try {
+		jwksUrl = new URL(jwksUri);
+	} catch {
+		throw new ClientAuthError("Invalid client jwks_uri", "invalid_client");
+	}
+	if (jwksUrl.protocol !== "https:") {
+		throw new ClientAuthError(
+			"Client jwks_uri must use HTTPS",
+			"invalid_client",
+		);
+	}
+	const cacheKey = jwksUrl.toString();
+	const cached = jwksCache.get(cacheKey);
+	if (cached && cached.expires > Date.now()) return cached.jwks;
+
+	let lastError: ClientAuthError | undefined;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		if (attempt > 0) {
+			await new Promise((r) => setTimeout(r, attempt * 400));
+		}
+		let res: Response;
+		try {
+			res = await fetchFn(cacheKey, {
+				headers: CLIENT_FETCH_HEADERS,
+				// Follow redirects (some hosts redirect Workers
+				// egress differently); final URL is checked below.
+				redirect: "follow",
+				signal: AbortSignal.timeout(5000),
+				// Let the Cloudflare edge cache the JWKS (it changes
+				// rarely); ignored outside Workers.
+				cf: { cacheEverything: true, cacheTtl: 300 },
+			} as RequestInit);
+		} catch {
+			lastError = new ClientAuthError(
+				"Failed to fetch client JWKS",
+				"invalid_client",
+			);
+			continue;
+		}
+		if (res.url && !res.url.startsWith("https://")) {
+			throw new ClientAuthError(
+				"Client JWKS redirected to non-HTTPS URL",
+				"invalid_client",
+			);
+		}
+		if (!res.ok) {
+			lastError = new ClientAuthError(
+				`Failed to fetch client JWKS: ${res.status}`,
+				"invalid_client",
+			);
+			// Only transient statuses are worth retrying.
+			if (res.status !== 429 && res.status < 500) break;
+			continue;
+		}
+		let text: string;
+		try {
+			text = await res.text();
+		} catch {
+			lastError = new ClientAuthError(
+				"Failed to read client JWKS",
+				"invalid_client",
+			);
+			continue;
+		}
+		if (text.length > 64 * 1024) {
+			throw new ClientAuthError(
+				"Client JWKS response too large",
+				"invalid_client",
+			);
+		}
+		let parsed: RemoteJwks;
+		try {
+			parsed = JSON.parse(text) as RemoteJwks;
+		} catch {
+			throw new ClientAuthError("Invalid client JWKS JSON", "invalid_client");
+		}
+		if (!Array.isArray(parsed.keys) || parsed.keys.length === 0) {
+			throw new ClientAuthError("Client JWKS has no keys", "invalid_client");
+		}
+		jwksCache.set(cacheKey, {
+			jwks: parsed,
+			expires: Date.now() + JWKS_CACHE_TTL_MS,
+		});
+		return parsed;
+	}
+	// Refresh failed: fall back to the stale copy if we have one.
+	if (cached) return cached.jwks;
+	throw (
+		lastError ??
+		new ClientAuthError("Failed to fetch client JWKS", "invalid_client")
+	);
+}
+
+/**
  * Parse client assertion from request parameters
  */
 export function parseClientAssertion(params: Record<string, string>): {
@@ -97,56 +220,8 @@ export async function verifyClientAssertion(
 	if (client.jwks && client.jwks.keys.length > 0) {
 		jwks = client.jwks as unknown as { keys: Record<string, unknown>[] };
 	} else if (client.jwksUri) {
-		let jwksUrl: URL;
-		try {
-			jwksUrl = new URL(client.jwksUri);
-		} catch {
-			throw new ClientAuthError("Invalid client jwks_uri", "invalid_client");
-		}
-		if (jwksUrl.protocol !== "https:") {
-			throw new ClientAuthError(
-				"Client jwks_uri must use HTTPS",
-				"invalid_client",
-			);
-		}
-		let res: Response;
-		try {
-			res = await fetchFn(jwksUrl.toString(), {
-				headers: { Accept: "application/json" },
-				redirect: "error",
-				signal: AbortSignal.timeout(5000),
-			});
-		} catch {
-			throw new ClientAuthError(
-				"Failed to fetch client JWKS",
-				"invalid_client",
-			);
-		}
-		if (!res.ok) {
-			throw new ClientAuthError(
-				`Failed to fetch client JWKS: ${res.status}`,
-				"invalid_client",
-			);
-		}
-		let text: string;
-		try {
-			text = await res.text();
-		} catch {
-			throw new ClientAuthError("Failed to read client JWKS", "invalid_client");
-		}
-		if (text.length > 64 * 1024) {
-			throw new ClientAuthError(
-				"Client JWKS response too large",
-				"invalid_client",
-			);
-		}
-		try {
-			jwks = JSON.parse(text);
-		} catch {
-			throw new ClientAuthError("Invalid client JWKS JSON", "invalid_client");
-		}
+		jwks = await fetchRemoteJwks(client.jwksUri, fetchFn);
 	}
-
 	if (!jwks?.keys?.length) {
 		throw new ClientAuthError(
 			"Client has no JWKS configured",

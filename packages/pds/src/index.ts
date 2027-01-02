@@ -1636,12 +1636,130 @@ if (isSpacesEnabled(env)) {
 		// Build the spaces app per tenant DID (cached): operator identity,
 		// signing/KEM keys and the space index are all tenant-scoped.
 		const spacesApps = new Map<string, ReturnType<typeof createSpacesApp>>();
-		app.use("/xrpc/com.atproto.space.*", async (c, next) => {
-			if (env.MULTI_TENANT === "true" && !c.env.DID) {
-				return c.json(
+		// Multi-tenant space requests that resolve to no tenant still answer
+		// unauthenticated calls the way the reference PDS does (AuthMissing /
+		// MissingJwt), instead of leaking the tenant-routing failure. Requests
+		// carrying a credential, a service JWT, or a delegation token keep the
+		// Unknown account answer: their authentication is addressed to a
+		// specific account this host may simply not serve.
+		async function unknownTenantSpaceResponse(c: Context): Promise<Response> {
+			const unknown = () =>
+				c.json(
 					{ error: "AuthenticationRequired", message: "Unknown account" },
 					401,
 				);
+			const method = (c.req.path.split("/").pop() ?? "").split(".").pop() ?? "";
+			if (method === "authorizeSpaceSync") {
+				// Reference PDS validates the body before tenant routing:
+				// missing required keys answer 400 InvalidRequest even
+				// when the space authority is not served here. Clients
+				// (e.g. Comail) probe with an empty body to detect Spaces
+				// support, so this ordering is observable.
+				const body = await c.req.raw
+					.clone()
+					.json<Record<string, unknown>>()
+					.catch(() => ({}) as Record<string, unknown>);
+				for (const key of ["space", "credentialKey"] as const) {
+					if (typeof body[key] !== "string" || body[key].length === 0) {
+						return c.json(
+							{
+								error: "InvalidRequest",
+								message: `Missing required key "${key}" at $`,
+							},
+							400,
+						);
+					}
+				}
+				return unknown();
+			}
+			const notify =
+				method === "notifyRepoUpdate" || method === "notifyCredentialsRevoked";
+			const auth = c.req.header("Authorization");
+			if (!auth) {
+				if (notify) {
+					return c.json({ error: "MissingJwt", message: "missing jwt" }, 401);
+				}
+				if (method === "listWriters") {
+					return c.json(
+						{ error: "MissingJwt", message: "missing space credential" },
+						401,
+					);
+				}
+				return c.json(
+					{ error: "AuthMissing", message: "Authentication Required" },
+					401,
+				);
+			}
+			const parts = auth.split(" ");
+			if (parts.length !== 2 || !parts[0] || !parts[1]) {
+				return c.json(
+					{ error: "InvalidToken", message: "Malformed authorization header" },
+					400,
+				);
+			}
+			const scheme = parts[0].toLowerCase();
+			if (scheme === "atproto-space-credential") return unknown();
+			if (scheme === "dpop") {
+				if (notify) {
+					return c.json({ error: "MissingJwt", message: "missing jwt" }, 401);
+				}
+				if (method === "listWriters") {
+					return c.json(
+						{ error: "MissingJwt", message: "missing space credential" },
+						401,
+					);
+				}
+				const identity = jwtIdentity(parts[1]);
+				if (
+					identity &&
+					(await resolveTenant(env, identity).catch(() => null))
+				) {
+					return unknown();
+				}
+				return c.json(
+					{
+						error: "invalid_token",
+						message:
+							parts[1].split(".").length !== 3
+								? "Malformed token"
+								: "Invalid access token",
+					},
+					401,
+				);
+			}
+			if (scheme !== "bearer") {
+				return c.json(
+					{
+						error: "InvalidToken",
+						message: `Unsupported authorization type: ${parts[0]}`,
+					},
+					400,
+				);
+			}
+			if (notify) {
+				return parts[1].split(".").length !== 3
+					? c.json({ error: "BadJwt", message: "poorly formatted jwt" }, 401)
+					: unknown();
+			}
+			if (method === "listWriters") {
+				return c.json(
+					{ error: "MissingJwt", message: "missing space credential" },
+					401,
+				);
+			}
+			const identity = jwtIdentity(parts[1]);
+			if (identity && (await resolveTenant(env, identity).catch(() => null))) {
+				return unknown();
+			}
+			return c.json(
+				{ error: "InvalidToken", message: "Token could not be verified" },
+				400,
+			);
+		}
+
+		app.use("/xrpc/com.atproto.space.*", async (c, next) => {
+			if (env.MULTI_TENANT === "true" && !c.env.DID) {
+				return unknownTenantSpaceResponse(c);
 			}
 			const tenantEnv = c.env;
 			let spacesApp = spacesApps.get(tenantEnv.DID ?? "");
@@ -1659,10 +1777,7 @@ if (isSpacesEnabled(env)) {
 		});
 		app.use("/xrpc/com.atproto.memberspace.*", async (c, next) => {
 			if (env.MULTI_TENANT === "true" && !c.env.DID) {
-				return c.json(
-					{ error: "AuthenticationRequired", message: "Unknown account" },
-					401,
-				);
+				return unknownTenantSpaceResponse(c);
 			}
 			const tenantEnv = c.env;
 			let spacesApp = spacesApps.get(tenantEnv.DID ?? "");

@@ -368,21 +368,27 @@ export function createOAuthApp(
 		}
 
 		// Try to revoke the token (RFC 7009 accepts both access and refresh tokens)
-		const accountDO = getAccountDO(c.env);
+		try {
+			const accountDO = getAccountDO(c.env);
 
-		// Resolve the pair before revoking so both halves can be
-		// removed from the tenant token index. An expired access token
-		// no longer resolves, but revoking by its value still marks
-		// the row revoked.
-		const tokenData =
-			(await accountDO.authStore().getTokenByAccess(token)) ??
-			(await accountDO.authStore().getTokenByRefresh(token));
-		await accountDO.authStore().revokeToken(tokenData?.accessToken ?? token);
-		await unindexOAuthTokens(c.env, [
-			token,
-			tokenData?.accessToken,
-			tokenData?.refreshToken,
-		]);
+			// Resolve the pair before revoking so both halves can be
+			// removed from the tenant token index. An expired access token
+			// no longer resolves, but revoking by its value still marks
+			// the row revoked.
+			const tokenData =
+				(await accountDO.authStore().getTokenByAccess(token)) ??
+				(await accountDO.authStore().getTokenByRefresh(token));
+			await accountDO.authStore().revokeToken(tokenData?.accessToken ?? token);
+			await unindexOAuthTokens(c.env, [
+				token,
+				tokenData?.accessToken,
+				tokenData?.refreshToken,
+			]);
+		} catch {
+			// Unknown token in multi-tenant mode resolves to no account;
+			// RFC 7009 still requires a 200 so revocation is idempotent
+			// and doesn't leak whether the token ever existed.
+		}
 
 		// Always return success (per RFC 7009)
 		return c.json({});

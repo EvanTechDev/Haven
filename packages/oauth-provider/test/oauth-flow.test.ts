@@ -463,6 +463,13 @@ describe("OAuth Flow", () => {
 			expect(json.code_challenge_methods_supported).toContain("S256");
 			expect(json.dpop_signing_alg_values_supported).toContain("ES256");
 			expect(json.jwks_uri).toBe("https://pds.example.com/oauth/jwks");
+			expect(json.protected_resources).toEqual(["https://pds.example.com"]);
+			expect(json.revocation_endpoint).toBe(
+				"https://pds.example.com/oauth/revoke",
+			);
+			expect(json.prompt_values_supported).toEqual(["login", "consent"]);
+			expect(json.request_uri_parameter_supported).toBe(true);
+			expect(json.require_request_uri_registration).toBe(true);
 		});
 	});
 

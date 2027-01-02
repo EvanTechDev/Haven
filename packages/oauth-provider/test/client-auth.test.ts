@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
 	authenticateClient,
 	verifyClientAssertion,
 	parseClientAssertion,
 	ClientAuthError,
 	JWT_BEARER_ASSERTION_TYPE,
+	fetchRemoteJwks,
 } from "../src/client-auth.js";
 import type { ClientMetadata, JWK } from "../src/storage.js";
 import { generateClientKeyPair, createClientAssertion } from "./helpers.js";
@@ -420,5 +421,45 @@ describe("Client Authentication", () => {
 				authenticateClient({}, getClient, { tokenEndpoint, issuer, checkJti }),
 			).rejects.toThrow(/Missing client_id/i);
 		});
+	});
+});
+
+describe("fetchRemoteJwks", () => {
+	const jwksBody = JSON.stringify({ keys: [{ kty: "EC", kid: "k1" }] });
+
+	it("retries transient failures and sends a User-Agent", async () => {
+		const uri = "https://retry.example.com/jwks.json";
+		const fetchFn = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("blocked"))
+			.mockResolvedValueOnce(new Response("busy", { status: 503 }))
+			.mockResolvedValueOnce(new Response(jwksBody, { status: 200 }));
+		const jwks = await fetchRemoteJwks(uri, fetchFn as never);
+		expect(jwks.keys).toHaveLength(1);
+		expect(fetchFn).toHaveBeenCalledTimes(3);
+		const headers = fetchFn.mock.calls[0][1].headers;
+		expect(headers["User-Agent"]).toContain("Haven PDS");
+	});
+
+	it("serves the in-isolate cache without refetching", async () => {
+		const uri = "https://cache.example.com/jwks.json";
+		const fetchFn = vi
+			.fn()
+			.mockResolvedValue(new Response(jwksBody, { status: 200 }));
+		await fetchRemoteJwks(uri, fetchFn as never);
+		const again = await fetchRemoteJwks(uri, fetchFn as never);
+		expect(again.keys).toHaveLength(1);
+		expect(fetchFn).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not retry deterministic failures", async () => {
+		const uri = "https://gone.example.com/jwks.json";
+		const fetchFn = vi
+			.fn()
+			.mockResolvedValue(new Response("nope", { status: 404 }));
+		await expect(fetchRemoteJwks(uri, fetchFn as never)).rejects.toThrow(
+			/Failed to fetch client JWKS: 404/,
+		);
+		expect(fetchFn).toHaveBeenCalledTimes(1);
 	});
 });

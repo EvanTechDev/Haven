@@ -76,6 +76,116 @@ describe("spaces integration", () => {
 		);
 	});
 
+	it("answers unauthenticated space calls like the reference PDS", async () => {
+		const space = `at:space/${env.DID}/email.atmos.mailbox/primary`;
+		const q = encodeURIComponent(space);
+		const cases: Array<[Response, number, string, string]> = [
+			[
+				await get(`/xrpc/com.atproto.space.getSpace?space=${q}`),
+				401,
+				"AuthMissing",
+				"Authentication Required",
+			],
+			[
+				await get("/xrpc/com.atproto.space.listSpaces"),
+				401,
+				"AuthMissing",
+				"Authentication Required",
+			],
+			[
+				await post(
+					"/xrpc/com.atproto.space.createSpace",
+					{ spaceType: "email.atmos.mailbox", skey: "primary" },
+					{ "Content-Type": "application/json" },
+				),
+				401,
+				"AuthMissing",
+				"Authentication Required",
+			],
+			[
+				await post(
+					"/xrpc/com.atproto.memberspace.putMembers",
+					{ space, members: [] },
+					{ "Content-Type": "application/json" },
+				),
+				401,
+				"AuthMissing",
+				"Authentication Required",
+			],
+			[
+				await post(
+					"/xrpc/com.atproto.space.notifyRepoUpdate",
+					{
+						space,
+						repo: env.DID,
+						repoRev: "3k2a",
+						data: { $bytes: "AA==" },
+					},
+					{ "Content-Type": "application/json" },
+				),
+				401,
+				"MissingJwt",
+				"missing jwt",
+			],
+			[
+				await get(`/xrpc/com.atproto.space.listWriters?space=${q}`),
+				401,
+				"MissingJwt",
+				"missing space credential",
+			],
+			// authorizeSpaceSync validates the body before anything
+			// else; clients probe Spaces support with an empty body.
+			[
+				await post(
+					"/xrpc/com.atproto.space.authorizeSpaceSync",
+					{},
+					{ "Content-Type": "application/json" },
+				),
+				400,
+				"InvalidRequest",
+				'Missing required key "space" at $',
+			],
+			[
+				await post(
+					"/xrpc/com.atproto.space.authorizeSpaceSync",
+					{ space },
+					{ "Content-Type": "application/json" },
+				),
+				400,
+				"InvalidRequest",
+				'Missing required key "credentialKey" at $',
+			],
+			[
+				await get(`/xrpc/com.atproto.space.getSpace?space=${q}`, {
+					Authorization: "Bear" + "er invalid",
+				}),
+				400,
+				"InvalidToken",
+				"Token could not be verified",
+			],
+			[
+				await get(`/xrpc/com.atproto.space.getSpace?space=${q}`, {
+					Authorization: "Foo abc",
+				}),
+				400,
+				"InvalidToken",
+				"Unsupported authorization type: Foo",
+			],
+			[
+				await get(`/xrpc/com.atproto.space.getSpace?space=${q}`, {
+					Authorization: "DPoP invalid",
+				}),
+				401,
+				"invalid_token",
+				"Malformed token",
+			],
+		];
+		for (const [res, status, error, message] of cases) {
+			expect(res.status).toBe(status);
+			expect(await res.json()).toEqual({ error, message });
+		}
+	});
+
 	it("stores and returns private records (S1)", async () => {
 		const space = await createSpace();
 		const create = await post("/xrpc/com.atproto.space.createRecord", {

@@ -1106,6 +1106,21 @@ export class ATProtoOAuthProvider {
 			subject_types_supported: ["public"],
 			authorization_response_iss_parameter_supported: true,
 			client_id_metadata_document_supported: true,
+			// The PDS itself is the protected resource (RFC 9728); some
+			// clients probe this list to decide whether the server offers
+			// the access they need before starting OAuth.
+			protected_resources: [this.issuer],
+			revocation_endpoint: `${this.issuer}/oauth/revoke`,
+			// Consent always requires a fresh login + explicit consent,
+			// so only those prompt values are honoured.
+			prompt_values_supported: ["login", "consent"],
+			request_parameter_supported: false,
+			request_uri_parameter_supported: true,
+			require_request_uri_registration: true,
+			ui_locales_supported: ["en-US"],
+			display_values_supported: ["page"],
+			request_object_encryption_alg_values_supported: [],
+			request_object_encryption_enc_values_supported: [],
 			token_endpoint_auth_signing_alg_values_supported: ["ES256"],
 			...(this.enablePAR && {
 				pushed_authorization_request_endpoint: `${this.issuer}/oauth/par`,
