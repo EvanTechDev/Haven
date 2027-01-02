@@ -1,7 +1,7 @@
 const VERSION = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?/;
 
 /**
- * The `@getcirrus/pds` version a deployed PDS reports at its health endpoint,
+ * The `@gethaven/pds` version a deployed PDS reports at its health endpoint,
  * or nothing when it cannot be reached or does not say.
  */
 export async function fetchDeployedVersion(

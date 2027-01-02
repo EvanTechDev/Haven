@@ -1,9 +1,9 @@
 ---
 title: Update a deployed PDS
-description: Upgrade a running Cirrus deployment to a newer release of the PDS package.
+description: Upgrade a running Haven deployment to a newer release of the PDS package.
 ---
 
-Cirrus is published as `@getcirrus/pds` on npm. Updating means installing a newer release, making any project changes that release requires, and redeploying. `upgrade-pds` does the first part and writes down the second.
+Haven is published as `@gethaven/pds` on npm. Updating means installing a newer release, making any project changes that release requires, and redeploying. `upgrade-pds` does the first part and writes down the second.
 
 ## Run the updater
 
@@ -15,7 +15,7 @@ npx upgrade-pds@latest
 
 The updater:
 
-- resolves the `latest` npm release of every `@getcirrus/*` package the project depends on directly
+- resolves the `latest` npm release of every `@gethaven/*` package the project depends on directly
 - shows the versions it will change and asks for confirmation
 - updates `package.json`, keeping each caret, tilde, or exact version style, and runs the project's package manager
 - writes a work order to `.cirrus/UPGRADE.md`
@@ -36,7 +36,7 @@ Other options:
 | `--yes`            | Apply without the confirmation prompt                    |
 | `--json`           | Print the plan as JSON without changing files            |
 | `--cwd`            | Run against a project in another directory               |
-| `--from <version>` | Cover releases after an earlier `@getcirrus/pds` version |
+| `--from <version>` | Cover releases after an earlier `@gethaven/pds` version |
 
 `--to` takes a dist-tag, not a version. Dependencies must already be installed, so the updater can read the versions in `node_modules`.
 
@@ -44,7 +44,7 @@ Other options:
 
 `.cirrus/UPGRADE.md` contains:
 
-- the package versions that changed, including `@getcirrus/oauth-provider` and `@getcirrus/spaces`, which are installed through `@getcirrus/pds`
+- the package versions that changed, including `@gethaven/oauth-provider` and `@gethaven/spaces`, which are installed through `@gethaven/pds`
 - every release entry between the old and new versions, in full
 - a link to the project template for the new release, to compare your `wrangler.jsonc` and worker entry against
 - the build, deploy, and verification commands for your package manager
@@ -61,7 +61,7 @@ The updater asks your deployed PDS which version it is running, using `PDS_HOSTN
 npx upgrade-pds@latest --from 0.18.0
 ```
 
-It writes a work order for every release after that version, and updates any package that is still behind. If the project installs `@getcirrus/pds` from a local path or a workspace, `--from` also switches it to the npm release.
+It writes a work order for every release after that version, and updates any package that is still behind. If the project installs `@gethaven/pds` from a local path or a workspace, `--from` also switches it to the npm release.
 
 ## Test locally
 
@@ -86,7 +86,7 @@ After deploy, run `pds status` against production to confirm the upgraded Worker
 If the new release is broken, roll back by pinning the previous version:
 
 ```bash
-bun add @getcirrus/pds@<previous-version>
+bun add @gethaven/pds@<previous-version>
 bun run deploy
 ```
 
@@ -96,9 +96,9 @@ The work order lists the previous version of each package. A Durable Object clas
 
 The updater is a convenience. The same upgrade without it:
 
-1. Check the installed version with `bun pm ls @getcirrus/pds`.
-2. Read the changelogs for [`@getcirrus/pds`](https://github.com/ascorbic/cirrus/blob/main/packages/pds/CHANGELOG.md), [`@getcirrus/oauth-provider`](https://github.com/ascorbic/cirrus/blob/main/packages/oauth-provider/CHANGELOG.md), and [`@getcirrus/spaces`](https://github.com/ascorbic/cirrus/blob/main/packages/spaces/CHANGELOG.md) from your version to the latest.
-3. Run `bun update @getcirrus/pds --latest`.
+1. Check the installed version with `bun pm ls @gethaven/pds`.
+2. Read the changelogs for [`@gethaven/pds`](https://github.com/ascorbic/cirrus/blob/main/packages/pds/CHANGELOG.md), [`@gethaven/oauth-provider`](https://github.com/ascorbic/cirrus/blob/main/packages/oauth-provider/CHANGELOG.md), and [`@gethaven/spaces`](https://github.com/ascorbic/cirrus/blob/main/packages/spaces/CHANGELOG.md) from your version to the latest.
+3. Run `bun update @gethaven/pds --latest`.
 4. Make the project changes the entries call for, then test and deploy as above.
 
 ## Updating the scaffolder

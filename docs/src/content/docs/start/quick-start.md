@@ -1,6 +1,6 @@
 ---
 title: Quick start
-description: Scaffold a Cirrus project, run the setup wizard, and deploy a working PDS to Cloudflare.
+description: Scaffold a Haven project, run the setup wizard, and deploy a working PDS to Cloudflare.
 ---
 
 This page takes a fresh machine to a deployed PDS in around fifteen minutes, assuming the [prerequisites](/start/prerequisites/) are in place.

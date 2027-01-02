@@ -6,7 +6,7 @@ export interface RegistryRelease {
 	name: string;
 	version: string;
 	repository?: GitHubRepository;
-	/** `@getcirrus/*` dependencies pinned to an exact version, as Changesets publishes `workspace:*`. */
+	/** `@gethaven/*` dependencies pinned to an exact version, as Changesets publishes `workspace:*`. */
 	cirrusDependencies: Record<string, string>;
 }
 
@@ -32,7 +32,7 @@ function cirrusDependencies(value: unknown): Record<string, string> {
 	return Object.fromEntries(
 		Object.entries(value).filter(
 			(entry): entry is [string, string] =>
-				entry[0].startsWith("@getcirrus/") &&
+				entry[0].startsWith("@gethaven/") &&
 				typeof entry[1] === "string" &&
 				semver.valid(entry[1]) !== null,
 		),

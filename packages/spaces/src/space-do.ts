@@ -2,14 +2,14 @@
  * SpaceDurableObject – one instance per space, addressed by
  * `idFromName(spaceUri)`.
  *
- * Holds everything Cirrus knows about that space: the operator's
+ * Holds everything Haven knows about that space: the operator's
  * permissioned repo (records, oplog, LtHash state, blob references) and,
  * when the operator is the authority, the space's policy, member list,
  * writer set (sequenced by space revision) and notification registrations.
  * Both roles share the outbound notification queue, and the replay and
  * revocation tables for tokens presented against the space.
  *
- * Constraints inherited from the Cirrus architecture:
+ * Constraints inherited from the Haven architecture:
  * - No R2 I/O in here, ever. Blobs are the Worker's job.
  * - Key material enters only through {@link SpaceHostConfig.getKeypair}
  *   (outbound notification service JWTs) and
@@ -172,9 +172,9 @@ export abstract class SpaceDurableObject<
 		cid: string,
 		bytes: Uint8Array,
 	): Promise<Uint8Array> {
-		if (!isEncryptedSpaceBytes(bytes)) return bytes;
 		const key = await this.getEncryptionKey(spaceUri);
 		if (!key) {
+			if (!isEncryptedSpaceBytes(bytes)) return bytes;
 			throw new SpaceError(
 				"KemKeyUnavailable",
 				"SPACES_KEM_KEY is unavailable; encrypted space data cannot be read",
@@ -228,9 +228,9 @@ export abstract class SpaceDurableObject<
 		did: string,
 		data: Uint8Array,
 	): Promise<Uint8Array> {
-		if (!isEncryptedSpaceBytes(data)) return data;
 		const key = await this.getEncryptionKey(spaceUri);
 		if (!key) {
+			if (!isEncryptedSpaceBytes(data)) return data;
 			throw new SpaceError(
 				"KemKeyUnavailable",
 				"SPACES_KEM_KEY is unavailable; encrypted space data cannot be read",
@@ -1593,6 +1593,36 @@ export abstract class SpaceDurableObject<
 		if (meta.deletedAt) {
 			throw new SpaceError("SpaceDeleted", "Space has been deleted");
 		}
+		const existing = this.sql
+			.exec(
+				"SELECT 1 FROM notify_registration WHERE endpoint = ? AND token = ?",
+				registration.endpoint,
+				registration.token,
+			)
+			.toArray()[0];
+		if (!existing) {
+			const total = this.sql
+				.exec("SELECT COUNT(*) AS n FROM notify_registration")
+				.toArray()[0];
+			if (Number(total?.n ?? 0) >= 16) {
+				throw new SpaceError(
+					"InvalidRequest",
+					"Too many notification registrations for this space",
+				);
+			}
+			const perEndpoint = this.sql
+				.exec(
+					"SELECT COUNT(*) AS n FROM notify_registration WHERE endpoint = ?",
+					registration.endpoint,
+				)
+				.toArray()[0];
+			if (Number(perEndpoint?.n ?? 0) >= 8) {
+				throw new SpaceError(
+					"InvalidRequest",
+					"Too many notification registrations for this endpoint",
+				);
+			}
+		}
 		this.sql.exec(
 			`INSERT INTO notify_registration (endpoint, token, expires_at, expiry_notified) VALUES (?, ?, ?, 0)
 			 ON CONFLICT (endpoint, token) DO UPDATE SET expires_at = excluded.expires_at, expiry_notified = 0`,
@@ -1642,6 +1672,7 @@ export abstract class SpaceDurableObject<
 					body: { space, token, update },
 					policy: "fanout",
 					auth: "none",
+					coalesceKey: `space-update\n${endpoint}\n${token}`,
 				});
 			} else if ((row.expiry_notified as number) === 0) {
 				this.sql.exec(

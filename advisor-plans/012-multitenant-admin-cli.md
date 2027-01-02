@@ -44,9 +44,9 @@ The tenant admin API exists (`/admin/invites`, `/admin/accounts`, create/verify/
 | Purpose | Command |
 |---|---|
 | Install | `bun install` |
-| Build PDS | `bun run --filter @getcirrus/pds build` |
-| CLI tests | `bun run --filter @getcirrus/pds test:cli` |
-| Unit tests | `bun run --filter @getcirrus/pds test:unit` |
+| Build PDS | `bun run --filter @gethaven/pds build` |
+| CLI tests | `bun run --filter @gethaven/pds test:cli` |
+| Unit tests | `bun run --filter @gethaven/pds test:unit` |
 
 ## Scope
 
@@ -98,7 +98,7 @@ Inspect existing CLI flag conventions (e.g. `--pds`, `--token`, env vars) in `cl
 - One-time output: invite command prints `invite` + expiry; create prints `recoveryKey` + did/handle + message; migrate prints `authToken` + pdsHostname + message. Add warnings not to share/log and store securely.
 - For `validate` errors: surface server `{error,message}` with non-zero exit; handle 401 admin token invalid clearly.
 
-**Verify:** `bun run --filter @getcirrus/pds build` and `bunx pds admin --help` (via built CLI entry) shows commands/help. In tests, invoke command handlers with mocked fetch or run CLI against test server.
+**Verify:** `bun run --filter @gethaven/pds build` and `bunx pds admin --help` (via built CLI entry) shows commands/help. In tests, invoke command handlers with mocked fetch or run CLI against test server.
 
 ### 2. Implement admin HTTP client helper
 

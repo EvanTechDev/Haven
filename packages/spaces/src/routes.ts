@@ -291,6 +291,19 @@ export function createSpaceRoutes(host: SpaceRoutesHost): Hono {
 					413,
 				);
 			}
+			if (!isImport) {
+				try {
+					await readStreamWithLimit(c.req.raw.clone().body, limit);
+				} catch {
+					return c.json(
+						{
+							error: "PayloadTooLarge",
+							message: `Request body exceeds maximum of ${limit} bytes`,
+						},
+						413,
+					);
+				}
+			}
 		}
 		await next();
 	});
@@ -319,7 +332,7 @@ export function createSpaceRoutes(host: SpaceRoutesHost): Hono {
 
 	/**
 	 * Verify a space credential addressed to this host. Every audience is
-	 * the operator DID: Cirrus serves only the operator's repos, and hosts
+	 * the operator DID: Haven serves only the operator's repos, and hosts
 	 * only spaces under the operator's authority.
 	 */
 	async function credentialAuth(c: Context, ref: SpaceRef): Promise<void> {
@@ -1462,6 +1475,12 @@ export function createSpaceRoutes(host: SpaceRoutesHost): Hono {
 				"Content-Disposition": `attachment; filename="${cid}"`,
 				"Content-Security-Policy": "default-src 'none'; sandbox",
 			};
+			if (blob.customMetadata?.encrypted !== "1" && kemPrivateKey) {
+				throw new SpaceError(
+					"SpaceDecryptionFailed",
+					"Refusing to serve unencrypted space blob",
+				);
+			}
 			if (blob.customMetadata?.encrypted === "1") {
 				if (!kemPrivateKey) {
 					throw new SpaceError(
@@ -1784,6 +1803,7 @@ export function createSpaceRoutes(host: SpaceRoutesHost): Hono {
 					"Revocation audience does not match a repo hosted here",
 				);
 			}
+			await assertActiveSpaceHost(ref);
 			await host
 				.getSpaceDO(ref.uri)
 				.rpcRevokeCredentials(
@@ -2128,20 +2148,26 @@ export function createSpaceRoutes(host: SpaceRoutesHost): Hono {
 				nextCursor = accepted[accepted.length - 1]!.uri;
 			}
 			// The caller's repo state in each space, and the space's revision
-			// where the caller is its authority.
-			const spaces = await Promise.all(
-				accepted.map(async (space) => {
-					const view = await host.getSpaceDO(space.uri).rpcGetSpaceView();
-					return {
-						space: space.uri,
-						...(view?.repoRev ? { repoRev: view.repoRev } : {}),
-						...(view?.data
-							? { data: bytesToJson(new Uint8Array(view.data)) }
-							: {}),
-						...(view?.spaceRev ? { spaceRev: view.spaceRev } : {}),
-					};
-				}),
-			);
+			// where the caller is its authority. Bounded concurrency keeps a
+			// large page from fanning out to 100 DOs at once.
+			const spaces: Array<Record<string, unknown>> = [];
+			for (let i = 0; i < accepted.length; i += 10) {
+				const chunk = accepted.slice(i, i + 10);
+				const views = await Promise.all(
+					chunk.map(async (space) => {
+						const view = await host.getSpaceDO(space.uri).rpcGetSpaceView();
+						return {
+							space: space.uri,
+							...(view?.repoRev ? { repoRev: view.repoRev } : {}),
+							...(view?.data
+								? { data: bytesToJson(new Uint8Array(view.data)) }
+								: {}),
+							...(view?.spaceRev ? { spaceRev: view.spaceRev } : {}),
+						};
+					}),
+				);
+				spaces.push(...views);
+			}
 			return c.json({
 				spaces,
 				...(nextCursor ? { cursor: nextCursor } : {}),
@@ -2552,6 +2578,37 @@ function parseMemberBatch(input: unknown): SpaceMember[] {
 	});
 }
 
+async function readStreamWithLimit(
+	body: ReadableStream<Uint8Array> | null,
+	limit: number,
+): Promise<Uint8Array> {
+	if (!body) return new Uint8Array();
+	const reader = body.getReader();
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			total += value.byteLength;
+			if (total > limit) {
+				await reader.cancel().catch(() => {});
+				throw new Error("body too large");
+			}
+			chunks.push(value);
+		}
+	} finally {
+		reader.releaseLock();
+	}
+	const out = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		out.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return out;
+}
+
 async function readBody(c: Context): Promise<Uint8Array> {
 	const contentType = c.req.header("Content-Type")?.split(";")[0]?.trim();
 	if (contentType !== STAR_CONTENT_TYPE) {
@@ -2564,12 +2621,14 @@ async function readBody(c: Context): Promise<Uint8Array> {
 	if (declared > MAX_IMPORT_BYTES) {
 		throw new SpaceError("InvalidRequest", "Archive is too large");
 	}
-	const bytes = new Uint8Array(await c.req.arrayBuffer());
+	let bytes: Uint8Array;
+	try {
+		bytes = await readStreamWithLimit(c.req.raw.body, MAX_IMPORT_BYTES);
+	} catch {
+		throw new SpaceError("InvalidRequest", "Archive is too large");
+	}
 	if (bytes.length === 0) {
 		throw new SpaceError("InvalidRequest", "Empty archive");
-	}
-	if (bytes.length > MAX_IMPORT_BYTES) {
-		throw new SpaceError("InvalidRequest", "Archive is too large");
 	}
 	return bytes;
 }

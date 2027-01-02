@@ -1,6 +1,6 @@
 ---
-"@getcirrus/pds": minor
-"@getcirrus/oauth-provider": minor
+"@gethaven/pds": minor
+"@gethaven/oauth-provider": minor
 ---
 
 TOTP two-factor authentication and granular app-password scopes.

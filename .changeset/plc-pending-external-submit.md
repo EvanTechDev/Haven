@@ -1,5 +1,5 @@
 ---
-"@getcirrus/pds": patch
+"@gethaven/pds": patch
 ---
 
 Migration no longer fails at the last step when plc.directory is unreachable from the Worker (525s from its Cloudflare front): `submitPlcOperation` now retains the signed operation as pending and reports success so the client can activate the account, instead of returning a 502. Only a genuine directory rejection (bad signature, stale prev) still errors.

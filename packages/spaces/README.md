@@ -1,4 +1,4 @@
-# @getcirrus/spaces
+# @gethaven/spaces
 
 Atproto Spaces engine (beta) for Cloudflare Workers: permissioned space repos, space hosting, credentials, policies and Durable Object storage.
 
@@ -7,7 +7,7 @@ Atproto Spaces engine (beta) for Cloudflare Workers: permissioned space repos, s
 ## Install
 
 ```bash
-bun add @getcirrus/spaces
+bun add @gethaven/spaces
 ```
 
 ## What this package provides
@@ -15,9 +15,9 @@ bun add @getcirrus/spaces
 - Space and SpaceIndex Durable Object classes, storage schema and RPC helpers.
 - Space route handlers implementing `com.atproto.space.*` and `com.atproto.memberspace.*`.
 - Credential/delegation token verification, client attestation, HTTP message signatures and space policy evaluation.
-- Hooks used by `@getcirrus/pds` to host tenant/account spaces behind `SPACES_ENABLED="true"`.
+- Hooks used by `@gethaven/pds` to host tenant/account spaces behind `SPACES_ENABLED="true"`.
 
-Most users should run Spaces through `@getcirrus/pds` and the `pds spaces ...` CLI rather than wiring the engine directly. See the Cirrus documentation for deployment setup and the standalone space host plan for future standalone hosting.
+Most users should run Spaces through `@gethaven/pds` and the `pds spaces ...` CLI rather than wiring the engine directly. See the Haven documentation for deployment setup and the standalone space host plan for future standalone hosting.
 
 ## Scripts
 
@@ -29,6 +29,6 @@ bun run check
 
 ## Related
 
-- [`@getcirrus/pds`](../pds/)
-- [`@getcirrus/space-conformance`](../space-conformance/)
-- Cirrus docs: `docs/src/content/docs/concepts/spaces.md` and `docs/src/content/docs/guides/enable-spaces.md`
+- [`@gethaven/pds`](../pds/)
+- [`@gethaven/space-conformance`](../space-conformance/)
+- Haven docs: `docs/src/content/docs/concepts/spaces.md` and `docs/src/content/docs/guides/enable-spaces.md`

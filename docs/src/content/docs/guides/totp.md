@@ -3,7 +3,7 @@ title: Set up TOTP two-factor authentication
 description: Enroll an authenticator app, manage backup codes, and recover from a lost device.
 ---
 
-Cirrus supports TOTP (authenticator app) as a second factor for password logins. App passwords are intentionally exempt from TOTP, matching the reference PDS model.
+Haven supports TOTP (authenticator app) as a second factor for password logins. App passwords are intentionally exempt from TOTP, matching the reference PDS model.
 
 ## Enroll
 

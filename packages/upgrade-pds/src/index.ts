@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * upgrade-pds - Upgrade a Cirrus PDS project and write its upgrade work order
+ * upgrade-pds - Upgrade a Haven PDS project and write its upgrade work order
  */
 import * as p from "@clack/prompts";
 import { isAgent } from "am-i-vibing";
@@ -23,12 +23,12 @@ function printPlan(plan: UpgradePlan): void {
 			`${pc.dim("npm tag")}         ${plan.tag}`,
 			...(plan.deployed
 				? [
-						`${pc.dim("Deployed")}        @getcirrus/pds ${plan.deployed.version} at ${plan.deployed.hostname}`,
+						`${pc.dim("Deployed")}        @gethaven/pds ${plan.deployed.version} at ${plan.deployed.hostname}`,
 					]
 				: []),
 			...(plan.from
 				? [
-						`${pc.dim("From")}            @getcirrus/pds ${plan.from}${plan.fromSource === "deployed" ? " (deployed)" : ""}`,
+						`${pc.dim("From")}            @gethaven/pds ${plan.from}${plan.fromSource === "deployed" ? " (deployed)" : ""}`,
 					]
 				: []),
 			`${pc.dim("Release entries")} ${plan.changelog.length}`,
@@ -110,7 +110,7 @@ async function upgrade(args: {
 		p.outro(
 			plan.skipped.length > 0
 				? "There is nothing for upgrade-pds to change. No files were changed."
-				: `The Cirrus packages are already on the ${plan.tag} release. No files were changed.`,
+				: `The Haven packages are already on the ${plan.tag} release. No files were changed.`,
 		);
 		return;
 	}
@@ -166,7 +166,7 @@ const main = defineCommand({
 		name: "upgrade-pds",
 		version: packageJson.version,
 		description:
-			"Upgrade a Cirrus PDS project to an npm release tag and write its upgrade work order",
+			"Upgrade a Haven PDS project to an npm release tag and write its upgrade work order",
 	},
 	args: {
 		cwd: {
@@ -182,7 +182,7 @@ const main = defineCommand({
 		from: {
 			type: "string",
 			description:
-				"@getcirrus/pds version the project was on, to cover release entries from before the installed version",
+				"@gethaven/pds version the project was on, to cover release entries from before the installed version",
 		},
 		"dry-run": {
 			type: "boolean",

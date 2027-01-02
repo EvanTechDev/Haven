@@ -1,4 +1,4 @@
-# @getcirrus/check
+# @gethaven/check
 
 Web-based PDS verifier for AT Protocol, deployed at [check.cirrus.earth](https://check.cirrus.earth).
 
@@ -11,18 +11,18 @@ It is a Solid + Vite single-page app that runs anonymous, read-only and opt-in w
 - firehose event delivery
 - account status
 
-It also includes a Spaces conformance view backed by `@getcirrus/space-conformance`. Recent runs are kept only in browser `localStorage`; nothing is uploaded to a server. Write checks must be explicitly selected by the user and may create test data on the target PDS.
+It also includes a Spaces conformance view backed by `@gethaven/space-conformance`. Recent runs are kept only in browser `localStorage`; nothing is uploaded to a server. Write checks must be explicitly selected by the user and may create test data on the target PDS.
 
 ## Development
 
 ```bash
 bun install
-bun run --filter @getcirrus/check dev
-bun run --filter @getcirrus/check build
-bun run --filter @getcirrus/check typecheck
+bun run --filter @gethaven/check dev
+bun run --filter @gethaven/check build
+bun run --filter @gethaven/check typecheck
 ```
 
-Deploy with `bun run --filter @getcirrus/check deploy` (requires Wrangler authentication). See `wrangler.jsonc` for the custom-domain route.
+Deploy with `bun run --filter @gethaven/check deploy` (requires Wrangler authentication). See `wrangler.jsonc` for the custom-domain route.
 
 ## Scope and safety
 

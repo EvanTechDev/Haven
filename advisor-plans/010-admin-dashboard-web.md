@@ -70,9 +70,9 @@ Route summary (verify exact bodies/response status in `tenant-admin.ts`):
 | Purpose | Command |
 |---|---|
 | Install | `bun install` |
-| Build PDS | `bun run --filter @getcirrus/pds build` (or root build) |
-| PDS unit tests | `bun run --filter @getcirrus/pds test:unit` |
-| PDS CLI tests | `bun run --filter @getcirrus/pds test:cli` |
+| Build PDS | `bun run --filter @gethaven/pds build` (or root build) |
+| PDS unit tests | `bun run --filter @gethaven/pds test:unit` |
+| PDS CLI tests | `bun run --filter @gethaven/pds test:cli` |
 | All tests | `bun run test` |
 
 ## Scope

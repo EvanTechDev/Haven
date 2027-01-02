@@ -3,7 +3,7 @@ title: create-pds CLI
 description: Flags and behaviour of the create-pds scaffolder.
 ---
 
-`create-pds` scaffolds a new Cirrus PDS project. It is published as the `create-pds` npm package and invoked via the standard `npm create` (or equivalent for other package managers).
+`create-pds` scaffolds a new Haven PDS project. It is published as the `create-pds` npm package and invoked via the standard `npm create` (or equivalent for other package managers).
 
 ## Invoke
 
@@ -35,7 +35,7 @@ The generated project includes:
 - `wrangler.jsonc` with the Durable Object binding, R2 bucket, and Vars pre-configured.
 - `.env.example` template for secrets.
 - `vite.config.ts` for local dev.
-- `src/index.ts` that re-exports the `@getcirrus/pds` Worker.
+- `src/index.ts` that re-exports the `@gethaven/pds` Worker.
 - A starter `README.md`.
 
 ## Flags
@@ -58,4 +58,4 @@ npm create pds@latest my-pds -- --yes --pm pnpm --skip-init
 
 ## After scaffolding
 
-The generated project is a regular Cloudflare Workers project that depends on `@getcirrus/pds`. All ongoing operations use the `pds` CLI from inside the generated project — see [pds CLI](/reference/pds-cli/).
+The generated project is a regular Cloudflare Workers project that depends on `@gethaven/pds`. All ongoing operations use the `pds` CLI from inside the generated project — see [pds CLI](/reference/pds-cli/).

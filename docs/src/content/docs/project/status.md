@@ -3,7 +3,7 @@ title: Status and roadmap
 description: What works today, what is in progress, and what is deliberately out of scope.
 ---
 
-Cirrus is experimental beta software under active development. The core is functional and migration has been tested. This page is the honest current state.
+Haven is experimental beta software under active development. The core is functional and migration has been tested. This page is the honest current state.
 
 For the up-to-date detail, the [plan documents](https://github.com/ascorbic/cirrus/tree/main/plans) in the repository are the source of truth.
 
@@ -30,7 +30,7 @@ The following remain out of scope for the default single-account deployment. An 
 - **`did:web` tenant creates are supported only for domains routed to the Worker** with the matching DID document; operator setup is still experimental.
 - **Multi-account firehose fan-out and per-tenant Spaces are implemented experimentally** (`MULTI_TENANT=true`, `SPACES_ENABLED=true`) but remain alpha and need operational hardening.
 - **Email-based password reset.** No email infrastructure. Local password rotation via `pds secret password` is the alternative.
-- **Moderation tooling.** Cirrus is a PDS, not an AppView or a moderation service. Labels and reports flow through the network's existing services.
+- **Moderation tooling.** Haven is a PDS, not an AppView or a moderation service. Labels and reports flow through the network's existing services.
 
 ## What might come
 
@@ -46,13 +46,13 @@ The breaking-changes risk is concentrated in:
 - **Storage schema.** The Durable Object's SQLite schema can change between minor versions. The release notes call out migrations.
 - **Wire-level details of the firehose.** Sync 1.1 is the current target; further protocol changes are possible.
 
-The `@getcirrus/pds` changelog is the canonical place to read about breaking changes before updating. See [Update a deployed PDS](/guides/update/).
+The `@gethaven/pds` changelog is the canonical place to read about breaking changes before updating. See [Update a deployed PDS](/guides/update/).
 
 ## Reporting issues
 
 [GitHub issues](https://github.com/ascorbic/cirrus/issues) is the place. Include:
 
-- The version of `@getcirrus/pds` in use.
+- The version of `@gethaven/pds` in use.
 - The `pds status` output.
 - Worker logs from the Cloudflare dashboard.
 - A clear repro if possible.

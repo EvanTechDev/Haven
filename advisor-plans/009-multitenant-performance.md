@@ -52,7 +52,7 @@ This plan addresses query/round-trip efficiency without caching security decisio
 |---|---|
 | Install | `bun install` |
 | Build | `bun run build` |
-| PDS unit tests | `bun run --filter @getcirrus/pds test:unit` |
+| PDS unit tests | `bun run --filter @gethaven/pds test:unit` |
 | Targeted | `cd packages/pds && bunx vitest run test/tenant-isolation.test.ts test/tenant-features.test.ts test/storage.test.ts` |
 
 ## Scope

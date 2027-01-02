@@ -1,9 +1,9 @@
 ---
 title: Multi-tenant hosting (experimental)
-description: Run invite-managed tenant accounts on one Cirrus PDS.
+description: Run invite-managed tenant accounts on one Haven PDS.
 ---
 
-Cirrus can host multiple invite-managed accounts on one Worker when `MULTI_TENANT="true"`. This mode is experimental: each tenant gets its own DID, repo, blobs, secrets and optional Spaces, while the directory Durable Object manages invites, token routing and aggregated firehose state.
+Haven can host multiple invite-managed accounts on one Worker when `MULTI_TENANT="true"`. This mode is experimental: each tenant gets its own DID, repo, blobs, secrets and optional Spaces, while the directory Durable Object manages invites, token routing and aggregated firehose state.
 
 ## What is supported
 

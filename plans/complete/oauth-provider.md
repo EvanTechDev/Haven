@@ -1,7 +1,7 @@
 # OAuth Provider Implementation
 
 **Status:** ✅ Complete
-**Package:** `@getcirrus/oauth-provider`
+**Package:** `@gethaven/oauth-provider`
 
 ## Overview
 
@@ -9,7 +9,7 @@ OAuth 2.1 provider with AT Protocol extensions enabling "Login with Bluesky" eco
 
 ## What Was Built
 
-### Package: `@getcirrus/oauth-provider`
+### Package: `@gethaven/oauth-provider`
 
 A purpose-built OAuth 2.1 provider (not extending Cloudflare's OAuth provider) with:
 
@@ -125,7 +125,7 @@ packages/pds/src/
 ## Usage
 
 ```typescript
-import { ATProtoOAuthProvider } from "@getcirrus/oauth-provider";
+import { ATProtoOAuthProvider } from "@gethaven/oauth-provider";
 
 const provider = new ATProtoOAuthProvider({
 	issuer: "https://your-pds.com",

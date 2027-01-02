@@ -420,6 +420,7 @@ describe("OAuth Flow", () => {
 			const body2 = new URLSearchParams({
 				grant_type: "refresh_token",
 				refresh_token: json1.refresh_token,
+				client_id: testClient.clientId,
 			}).toString();
 
 			const request2 = new Request("https://pds.example.com/oauth/token", {

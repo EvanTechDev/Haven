@@ -1,9 +1,9 @@
 ---
 title: Contributing
-description: How to set up the Cirrus repository for development, run the tests, and propose changes.
+description: How to set up the Haven repository for development, run the tests, and propose changes.
 ---
 
-Cirrus is open source. Contributions are welcome.
+Haven is open source. Contributions are welcome.
 
 ## Repository layout
 
@@ -12,8 +12,8 @@ The repository is a bun workspace:
 ```
 cirrus/
 ├── packages/
-│   ├── pds/                  @getcirrus/pds — the main PDS library
-│   ├── oauth-provider/       @getcirrus/oauth-provider — OAuth 2.1 server
+│   ├── pds/                  @gethaven/pds — the main PDS library
+│   ├── oauth-provider/       @gethaven/oauth-provider — OAuth 2.1 server
 │   └── create-pds/           create-pds — scaffolding CLI
 ├── demos/
 │   └── pds/                  Demo deployment used in development
@@ -76,7 +76,7 @@ cd packages/pds
 bun run test:cli
 ```
 
-Run end-to-end tests (which spin up a real Cirrus PDS against a real Cloudflare account; gated):
+Run end-to-end tests (which spin up a real Haven PDS against a real Cloudflare account; gated):
 
 ```bash
 cd packages/pds

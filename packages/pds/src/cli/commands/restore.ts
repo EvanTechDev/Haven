@@ -164,7 +164,7 @@ export const restoreCommand = defineCommand({
 				);
 			}
 
-			console.log(pc.bold("Cirrus PDS restore"));
+			console.log(pc.bold("Haven PDS restore"));
 			console.log(
 				`  backup: ${manifest.createdAt} (${blobPayloads.length} blobs)`,
 			);

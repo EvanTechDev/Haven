@@ -3,7 +3,7 @@ import { env, worker } from "./helpers";
 import type { PDSEnv } from "../src/types";
 
 const SPA_HTML =
-	'<!doctype html><html><head><title>Cirrus Console</title></head><body><div id="root"></div><script type="module" src="/admin/assets/index-test.js"></script></body></html>';
+	'<!doctype html><html><head><title>Haven Console</title></head><body><div id="root"></div><script type="module" src="/admin/assets/index-test.js"></script></body></html>';
 
 function envWithAssets(): PDSEnv {
 	return {
@@ -37,7 +37,7 @@ describe("Admin dashboard", () => {
 		expect(res.headers.get("Content-Type")).toContain("text/html");
 		expect(res.headers.get("Cache-Control")).toBe("no-store");
 		const html = await res.text();
-		expect(html).toContain("Cirrus Console");
+		expect(html).toContain("Haven Console");
 		expect(html).not.toContain(env.ADMIN_TOKEN ?? "__missing_admin_token__");
 		expect(html).not.toContain(env.AUTH_TOKEN);
 	});

@@ -198,13 +198,15 @@ dig TXT _atproto.alice.example.com
 
 ## Updating
 
-To move to a newer Cirrus release, run the updater from this directory:
+This project is powered by [Cirrus](https://github.com/ascorbic/cirrus).
+
+To move to a newer Haven release, run the updater from this directory:
 
 ```bash
 npx upgrade-pds@latest
 ```
 
-It updates `@getcirrus/pds`, installs it, and writes `.cirrus/UPGRADE.md`: the release notes between your version and the new one, with the build and deploy commands. Follow that file, or hand it to a coding agent, before deploying. See [Update a deployed PDS](https://cirrus.cloud/guides/update/).
+It updates `@gethaven/pds`, installs it, and writes `.cirrus/UPGRADE.md`: the release notes between your version and the new one, with the build and deploy commands. Follow that file, or hand it to a coding agent, before deploying. See [Update a deployed PDS](https://cirrus.cloud/guides/update/).
 
 ## Project Structure
 
@@ -240,7 +242,7 @@ If migration fails partway through:
 
 - [AT Protocol Documentation](https://atproto.com)
 - [Cloudflare Workers Docs](https://developers.cloudflare.com/workers/)
-- [@getcirrus/pds Documentation](https://github.com/ascorbic/cirrus/tree/main/packages/pds)
+- [@gethaven/pds Documentation](https://github.com/ascorbic/cirrus/tree/main/packages/pds)
 - [Account Migration Guide](https://atproto.com/guides/account-migration)
 
 ## License

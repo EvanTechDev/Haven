@@ -1,7 +1,7 @@
 {
 	"name": "create-pds",
 	"version": "0.1.2",
-	"description": "Create a new Cirrus AT Protocol PDS on Cloudflare Workers",
+	"description": "Create a new Haven AT Protocol PDS on Cloudflare Workers",
 	"type": "module",
 	"bin": {
 		"create-pds": "./dist/index.js"
@@ -26,10 +26,10 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/ascorbic/cirrus.git",
+		"url": "git+https://github.com/EvanTechDev/Haven.git",
 		"directory": "packages/create-pds"
 	},
-	"homepage": "https://github.com/ascorbic/cirrus",
+	"homepage": "https://github.com/EvanTechDev/Haven",
 	"keywords": [
 		"atproto",
 		"bluesky",

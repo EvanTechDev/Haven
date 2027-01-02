@@ -1,6 +1,6 @@
 ---
-"@getcirrus/pds": patch
-"@getcirrus/oauth-provider": patch
+"@gethaven/pds": patch
+"@gethaven/oauth-provider": patch
 ---
 
 All hand-typed codes now use the official atproto shape `XXXXX-XXXXX` (uppercase, case-insensitive on entry, hyphen optional): invite codes (including permanent and `com.atproto.server.createInviteCode(s)`), email confirmation, password reset, account deletion, PLC operation signature, and TOTP backup codes. Codes issued before this change keep working until they expire or are used. PLC signature codes are now stored hashed on the account instead of being stateless tokens, so they are single-use; the admin `GET /admin/accounts/plc-token` endpoint returns the short code. Code verification endpoints are rate limited per IP.

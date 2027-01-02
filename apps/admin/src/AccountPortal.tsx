@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
 	KeyRound,
 	Mail,
@@ -154,6 +154,33 @@ export default function AccountPortal() {
 	};
 
 	const token = session?.accessJwt;
+	const refreshInFlight = useRef<Promise<string | null> | null>(null);
+
+	const refreshAccessToken = (): Promise<string | null> => {
+		if (refreshInFlight.current) return refreshInFlight.current;
+		const current = session;
+		if (!current?.refreshJwt) return Promise.resolve(null);
+		const promise = xrpc<{ accessJwt: string; refreshJwt: string }>(
+			"/xrpc/com.atproto.server.refreshSession",
+			{ token: current.refreshJwt, body: {} },
+		)
+			.then((result) => {
+				const next: StoredSession = {
+					...current,
+					accessJwt: result.accessJwt,
+					refreshJwt: result.refreshJwt ?? current.refreshJwt,
+				};
+				saveSession(next);
+				setSession(next);
+				return next.accessJwt;
+			})
+			.catch(() => null)
+			.finally(() => {
+				refreshInFlight.current = null;
+			});
+		refreshInFlight.current = promise;
+		return promise;
+	};
 
 	const logout = () => {
 		const active = session;
@@ -181,12 +208,14 @@ export default function AccountPortal() {
 			msg.toLowerCase().includes("expiredtoken") ||
 			msg.toLowerCase().includes("invalid token")
 		) {
-			logout();
+			void refreshAccessToken().then((nextToken) => {
+				if (!nextToken) logout();
+			});
 		}
 		notify(msg, "error");
 	};
 
-	const refreshData = async (activeToken = token) => {
+	const refreshData = async (activeToken = token, allowRefresh = true) => {
 		if (!activeToken) return;
 		const [pw, pk, totp, me] = await Promise.allSettled([
 			xrpc<{ passwords: AppPassword[] }>(
@@ -214,6 +243,22 @@ export default function AccountPortal() {
 				saveSession(next);
 				return next;
 			});
+		}
+		const authExpired = [pw, pk, totp, me].some(
+			(r) =>
+				r.status === "rejected" &&
+				r.reason instanceof Error &&
+				/(expiredtoken|expired token|invalid token|invalid_token|401)/i.test(
+					r.reason.message,
+				),
+		);
+		if (authExpired && allowRefresh) {
+			const nextToken = await refreshAccessToken();
+			if (nextToken) {
+				await refreshData(nextToken, false);
+				return;
+			}
+			logout();
 		}
 		if (
 			[pw, pk, totp].some(
@@ -456,11 +501,6 @@ export default function AccountPortal() {
 		}
 	};
 
-	const qrUrl = useMemo(() => {
-		if (!totpSetup?.otpauthUri) return "";
-		return `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(totpSetup.otpauthUri)}`;
-	}, [totpSetup]);
-
 	if (!session) {
 		return (
 			<div className="min-h-screen px-5 py-10">
@@ -470,9 +510,9 @@ export default function AccountPortal() {
 							☁️
 						</div>
 						<div>
-							<div className="text-lg font-semibold tracking-tight">Cirrus</div>
+							<div className="text-lg font-semibold tracking-tight">Haven</div>
 							<div className="text-xs text-muted-foreground">
-								Account settings
+								Account settings · Powered by Cirrus
 							</div>
 						</div>
 					</div>
@@ -714,19 +754,18 @@ export default function AccountPortal() {
 							{totpSetup && (
 								<form onSubmit={enableTotp} className="space-y-4">
 									<div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-										{qrUrl && (
-											<img
-												src={qrUrl}
-												alt="TOTP QR code"
-												className="h-40 w-40 rounded-xl border border-border bg-white p-2"
-											/>
-										)}
 										<div className="min-w-0 flex-1 space-y-2">
 											<div className="text-xs text-muted-foreground">
-												Or enter this secret manually:
+												Enter this secret in your authenticator app:
 											</div>
 											<code className="block truncate rounded-lg bg-muted px-3 py-2 font-mono text-xs">
 												{totpSetup.secret}
+											</code>
+											<div className="text-xs text-muted-foreground">
+												Or paste this URI:
+											</div>
+											<code className="block break-all rounded-lg bg-muted px-3 py-2 font-mono text-xs">
+												{totpSetup.otpauthUri}
 											</code>
 											<Input
 												value={totpCode}

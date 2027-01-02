@@ -1,5 +1,5 @@
 {
-	"name": "@getcirrus/oauth-provider",
+	"name": "@gethaven/oauth-provider",
 	"version": "0.8.0",
 	"description": "OAuth 2.1 Provider with AT Protocol extensions for Cloudflare Workers",
 	"type": "module",
@@ -44,10 +44,10 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/ascorbic/cirrus.git",
+		"url": "git+https://github.com/EvanTechDev/Haven.git",
 		"directory": "packages/oauth-provider"
 	},
-	"homepage": "https://github.com/ascorbic/cirrus",
+	"homepage": "https://github.com/EvanTechDev/Haven",
 	"keywords": [
 		"atproto",
 		"bluesky",

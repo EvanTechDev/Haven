@@ -143,7 +143,7 @@ Because Cirrus hosts one account, every OAuth read of a permissioned repo on thi
 
 ### OAuth provider changes
 
-In `@getcirrus/oauth-provider`:
+In `@gethaven/oauth-provider`:
 
 - Add `space` to `GRANULAR_RESOURCES`, parsed with `SpacePermission.fromString` from `@atproto/oauth-scopes@alpha`. If that export is absent in a given alpha build, the parser rejects `space:` scopes outright rather than accepting an approximation.
 - Add the `manage` axis to matching, mapped onto `simplespace` methods: `manage=create` for `createSpace`, `manage=update` for `updateSpace`, `addMember` and `removeMember`, `manage=delete` for `deleteSpace`.
@@ -244,9 +244,9 @@ CLI: `pds spaces list`, `create`, `delete`, `members add|remove|list`, `export`,
 
 ## Package layout
 
-- **`@getcirrus/spaces`** – `SpaceDurableObject`, `SpaceIndexDurableObject`, the LtHash and commit handling wrapped from `@atproto/space`, credential and delegation verification helpers, DPoP replay helpers, blob key layout helpers, and a Hono route factory. The DO takes its authority DID, keypair provider, DID resolver, blob bucket and public origin from constructor configuration passed by the host Worker. It must not read `env.DID`. If it ever contains a branch on which host is running it, the boundary has failed.
-- **`@getcirrus/pds`** – mounts the routes behind the flag, provides the account-specific pieces: `getDelegationToken`, `listSpaces`, the operator-session auth path, the DID document entry, dashboard and CLI.
-- **`@getcirrus/oauth-provider`** – the scope changes.
+- **`@gethaven/spaces`** – `SpaceDurableObject`, `SpaceIndexDurableObject`, the LtHash and commit handling wrapped from `@atproto/space`, credential and delegation verification helpers, DPoP replay helpers, blob key layout helpers, and a Hono route factory. The DO takes its authority DID, keypair provider, DID resolver, blob bucket and public origin from constructor configuration passed by the host Worker. It must not read `env.DID`. If it ever contains a branch on which host is running it, the boundary has failed.
+- **`@gethaven/pds`** – mounts the routes behind the flag, provides the account-specific pieces: `getDelegationToken`, `listSpaces`, the operator-session auth path, the DID document entry, dashboard and CLI.
+- **`@gethaven/oauth-provider`** – the scope changes.
 
 Dependencies: `@atproto/space`, `@atproto/oauth-scopes` and `@atproto/syntax` pinned to exact alpha versions and excluded from Renovate. `@atproto/space` brings `@noble/hashes` for BLAKE3, which runs on Workers without native code, and `jose@5` alongside Cirrus's `jose@6`, which pnpm will keep separate. All three are re-verified against each Thursday build before bumping.
 

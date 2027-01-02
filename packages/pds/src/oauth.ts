@@ -1,7 +1,7 @@
 /**
  * OAuth 2.1 integration for the PDS
  *
- * Connects the @getcirrus/oauth-provider package with the PDS
+ * Connects the @gethaven/oauth-provider package with the PDS
  * by providing storage through Durable Objects and user authentication
  * through the existing session system.
  */
@@ -11,12 +11,12 @@ import { waitUntil } from "cloudflare:workers";
 import {
 	ATProtoOAuthProvider,
 	createAtcutePermissionSetResolver,
-} from "@getcirrus/oauth-provider";
+} from "@gethaven/oauth-provider";
 import type {
 	OAuthStorage,
 	LexiconPermissionSet,
 	PermissionSetResolver,
-} from "@getcirrus/oauth-provider";
+} from "@gethaven/oauth-provider";
 import { PlcFallbackDidDocumentResolver } from "./plc-fallback-resolver.js";
 import { verifyPasswordHash } from "./password";
 import type { PDSEnv } from "./types";
@@ -251,7 +251,7 @@ export function createOAuthApp(
 		return provider.handleMetadata();
 	});
 
-	// JWKS endpoint (empty — Cirrus signs tokens with HS256)
+	// JWKS endpoint (empty — Haven signs tokens with HS256)
 	oauth.get("/oauth/jwks", (c) => {
 		const provider = getProvider(c.env);
 		return provider.handleJwks();
@@ -290,9 +290,9 @@ export function createOAuthApp(
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>Cirrus Authorization</title>
-	<meta name="description" content="Cirrus PDS authorization page. Open this link in your browser to continue.">
-	<meta property="og:title" content="Cirrus Authorization">
+	<title>Haven Authorization</title>
+	<meta name="description" content="Haven PDS authorization page. Open this link in your browser to continue.">
+	<meta property="og:title" content="Haven Authorization">
 	<meta property="og:description" content="Open this link in your browser to continue.">
 </head>
 <body>

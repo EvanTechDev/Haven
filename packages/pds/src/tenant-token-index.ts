@@ -22,7 +22,7 @@ import type {
 	OAuthStorage,
 	PARData,
 	TokenData,
-} from "@getcirrus/oauth-provider";
+} from "@gethaven/oauth-provider";
 import type { PDSEnv } from "./types";
 import type {
 	TenantDirectoryDurableObject,

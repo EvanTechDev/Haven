@@ -59,13 +59,13 @@ describe("create-pds e2e", () => {
 		);
 
 		expect(packageJson.name).toBe(PROJECT_NAME);
-		expect(packageJson.dependencies["@getcirrus/pds"]).toBeDefined();
+		expect(packageJson.dependencies["@gethaven/pds"]).toBeDefined();
 	});
 
 	it("includes correct worker entry point", () => {
 		const indexTs = readFileSync(join(PROJECT_DIR, "src/index.ts"), "utf-8");
 
-		expect(indexTs).toContain("@getcirrus/pds");
+		expect(indexTs).toContain("@gethaven/pds");
 		expect(indexTs).toContain("AccountDurableObject");
 	});
 

@@ -73,11 +73,20 @@ export async function rememberedAccounts(
 ): Promise<RememberedAccount[]> {
 	const dir = directory(env);
 	if (!dir) return [];
+	const tokens = sessionTokensFromRequest(request).slice(
+		0,
+		MAX_REMEMBERED_ACCOUNTS,
+	);
+	const resolved = await Promise.all(
+		tokens.map(async (token) => ({
+			token,
+			session: await dir
+				.getWebSession(await hashUserCode(token))
+				.catch(() => null),
+		})),
+	);
 	const accounts: RememberedAccount[] = [];
-	for (const token of sessionTokensFromRequest(request)) {
-		const session = await dir
-			.getWebSession(await hashUserCode(token))
-			.catch(() => null);
+	for (const { token, session } of resolved) {
 		if (session && !accounts.some((account) => account.did === session.did)) {
 			accounts.push({ ...session, token });
 		}

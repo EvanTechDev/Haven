@@ -1,7 +1,7 @@
 {
-	"name": "@getcirrus/pds",
+	"name": "@gethaven/pds",
 	"version": "0.20.2",
-	"description": "Cirrus – An AT Protocol PDS on Cloudflare Workers",
+	"description": "Haven – An AT Protocol PDS on Cloudflare Workers",
 	"type": "module",
 	"main": "dist/index.js",
 	"bin": {
@@ -39,8 +39,8 @@
 		"@atproto/lex-json": "^0.0.11",
 		"@atproto/repo": "^0.8.12",
 		"@clack/prompts": "^0.11.0",
-		"@getcirrus/oauth-provider": "workspace:*",
-		"@getcirrus/spaces": "workspace:*",
+		"@gethaven/oauth-provider": "workspace:*",
+		"@gethaven/spaces": "workspace:*",
 		"@react-email/components": "^1.0.12",
 		"@react-email/render": "^2.3.3",
 		"@simplewebauthn/server": "^13.3.3",
@@ -60,7 +60,7 @@
 		"@cloudflare/vite-plugin": "^1.17.0",
 		"@cloudflare/vitest-plugin": "^1.8.5",
 		"@cloudflare/workers-types": "^4.20260524.1",
-		"@getcirrus/space-conformance": "workspace:*",
+		"@gethaven/space-conformance": "workspace:*",
 		"@ipld/car": "^5.4.2",
 		"@types/qrcode": "^1.5.6",
 		"@types/react": "^19.0.0",
@@ -76,13 +76,13 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/ascorbic/cirrus.git",
+		"url": "git+https://github.com/EvanTechDev/Haven.git",
 		"directory": "packages/pds"
 	},
 	"peerDependencies": {
 		"wrangler": "^4.54.0"
 	},
-	"homepage": "https://github.com/ascorbic/cirrus",
+	"homepage": "https://github.com/EvanTechDev/Haven",
 	"keywords": [
 		"atproto",
 		"bluesky",

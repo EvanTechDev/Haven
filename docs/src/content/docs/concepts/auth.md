@@ -1,9 +1,9 @@
 ---
 title: Authentication methods
-description: The five auth methods Cirrus accepts, what each is for, and which to pick.
+description: The five auth methods Haven accepts, what each is for, and which to pick.
 ---
 
-Cirrus accepts five distinct authentication methods. Each fits a different caller: the account owner, the Bluesky app, third-party clients, OAuth applications, and services calling back.
+Haven accepts five distinct authentication methods. Each fits a different caller: the account owner, the Bluesky app, third-party clients, OAuth applications, and services calling back.
 
 This page covers what each method is, when it applies, and what configuration it needs. For per-method setup, see the linked guides.
 
@@ -42,11 +42,11 @@ Session JWTs are how the Bluesky app signs in. They are issued by `com.atproto.s
 The flow:
 
 1. Client posts username + password to `createSession`.
-2. Cirrus verifies the password and returns an access JWT (120 min) and a refresh JWT (90 days).
+2. Haven verifies the password and returns an access JWT (120 min) and a refresh JWT (90 days).
 3. Client sends the access JWT as `Authorization: Bearer <jwt>` on every request.
 4. Before the access JWT expires, the client calls `refreshSession` to get a new pair.
 
-Cirrus signs session JWTs with HMAC-SHA256 using the `JWT_SECRET`. The subject is the account DID.
+Haven signs session JWTs with HMAC-SHA256 using the `JWT_SECRET`. The subject is the account DID.
 
 Use sessions when:
 
@@ -73,7 +73,7 @@ See [Create an app password](/guides/app-password/).
 
 ## OAuth 2.1 with DPoP
 
-Cirrus bundles an OAuth 2.1 provider (`@getcirrus/oauth-provider`). It exposes the standard endpoints:
+Haven bundles an OAuth 2.1 provider (`@gethaven/oauth-provider`). It exposes the standard endpoints:
 
 - `/.well-known/oauth-authorization-server` — server metadata.
 - `/oauth/par` — pushed authorisation requests.
@@ -83,7 +83,7 @@ Cirrus bundles an OAuth 2.1 provider (`@getcirrus/oauth-provider`). It exposes t
 
 OAuth tokens are **DPoP-bound**: every request must include a `DPoP` proof header signed by the client's key pair. Stealing the access token alone is not enough to impersonate the client.
 
-OAuth tokens carry **granular scopes** (for example `repo:app.bsky.feed.post`). Cirrus enforces scope on each XRPC endpoint.
+OAuth tokens carry **granular scopes** (for example `repo:app.bsky.feed.post`). Haven enforces scope on each XRPC endpoint.
 
 Use OAuth when:
 

@@ -1,6 +1,6 @@
 ---
-"@getcirrus/pds": patch
-"@getcirrus/spaces": patch
+"@gethaven/pds": patch
+"@gethaven/spaces": patch
 ---
 
 Unauthenticated `com.atproto.space.*` and `com.atproto.memberspace.*`

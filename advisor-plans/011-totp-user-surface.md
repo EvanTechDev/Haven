@@ -36,9 +36,9 @@ CLI client (`packages/pds/src/cli/utils/pds-client.ts`) has XRPC call helpers; C
 | Purpose | Command |
 |---|---|
 | Install | `bun install` |
-| Build PDS | `bun run --filter @getcirrus/pds build` |
-| Unit tests | `bun run --filter @getcirrus/pds test:unit` |
-| CLI tests | `bun run --filter @getcirrus/pds test:cli` |
+| Build PDS | `bun run --filter @gethaven/pds build` |
+| Unit tests | `bun run --filter @gethaven/pds test:unit` |
+| CLI tests | `bun run --filter @gethaven/pds test:cli` |
 | All tests | `bun run test` |
 
 ## Scope

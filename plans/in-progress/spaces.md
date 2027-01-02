@@ -21,7 +21,7 @@ Delivered as a stacked PR chain, bottom to top:
    `spacesEnabled` provider flag, `authority=self` resolution and default
    collections at grant time, consent-screen space names with wildcard
    warnings.
-3. **Engine** (`spaces/engine`) — `@getcirrus/spaces`: SpaceDurableObject
+3. **Engine** (`spaces/engine`) — `@gethaven/spaces`: SpaceDurableObject
    (records, oplog + compaction, LtHash state, members, writers, notify
    queue with alarm delivery, replay table, schema-version refusal) and
    SpaceIndexDurableObject (pending/active/deleted lifecycle). Host
@@ -115,11 +115,11 @@ exemptions are the admin-only `RepoTakendown` / `RepoSuspended` /
 `^0.0.0-spaces-alpha-*` and is broken (bare `0.0.0` with `workspace:*`
 deps; `star@0.0.0-stage` is a corrupt tarball). Verified with scratch
 installs: exact sibling pins (the #255 fix) no longer rescue npm once a
-stable `lex-data` sits at the root, as it does under `@getcirrus/pds`. So
-`@getcirrus/spaces` and `@getcirrus/space-conformance` keep every alpha
+stable `lex-data` sits at the root, as it does under `@gethaven/pds`. So
+`@gethaven/spaces` and `@gethaven/space-conformance` keep every alpha
 `@atproto` package in devDependencies and tsdown bundles them
 (`platform: "browser"` so the browser builds are picked, not ones reaching
-for `node:crypto`). `@getcirrus/pds` no longer depends on `@atproto/space`
+for `node:crypto`). `@gethaven/pds` no longer depends on `@atproto/space`
 at runtime. Public types are structural (`SpaceSigningKeypair`,
 `SpaceCommit`) so no `.d.ts` references an `@atproto` package. Check after
 each bump: `grep -o 'from "[^"]*"' packages/spaces/dist/*.js packages/spaces/dist/*.d.ts`.
@@ -359,7 +359,7 @@ to atproto `main` as 209184efa (#6031): `@atproto/space` 0.1.0,
   replacing the alpha's `kem-key-backfill`.
 
 Packaging: the bundling that kept consumers off alpha ranges is gone.
-`@getcirrus/spaces` and `@getcirrus/space-conformance` list the `@atproto`
+`@gethaven/spaces` and `@gethaven/space-conformance` list the `@atproto`
 packages as ordinary dependencies (spaces dist 540 KB → 141 KB). The
 alpha `minimumReleaseAgeExclude` entries and the Renovate rule are
 removed; pnpm 11 added exact-version exclusions for the beta releases,
@@ -379,7 +379,7 @@ space-conformance spec, #228):
 1. **Read the release notes.** The CHANGELOGs of `@atproto/space`,
    `syntax`, `oauth-scopes` and `pds` describe every protocol change.
 2. **Re-vendor lexicons.** Check out that commit and run
-   `pnpm --filter @getcirrus/space-conformance vendor-lexicons <absolute path to checkout>`.
+   `pnpm --filter @gethaven/space-conformance vendor-lexicons <absolute path to checkout>`.
    The lexicon diff, through check citations, names the affected checks;
    the coverage test names any new method or error without a MUST check.
 3. **Bump the ranges** together across the packages that use them.
@@ -387,7 +387,7 @@ space-conformance spec, #228):
    `@atproto/space`, `oauth-scopes`, `syntax`) and implement the changes
    in the engine, PDS and oauth-provider, with tests.
 5. **Recalibrate**: run the conformance suite against the reference
-   (`pnpm --filter @getcirrus/space-conformance-matrix test`), re-pin the
+   (`pnpm --filter @gethaven/space-conformance-matrix test`), re-pin the
    partition and update the matrix README's divergence table and its
    version, and `ALPHA_BUILD`. If a release can't be onboarded, hold the
    ranges and say so, rather than letting the matrix rot.

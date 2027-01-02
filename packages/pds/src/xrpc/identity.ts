@@ -1,7 +1,7 @@
 /**
  * Identity XRPC endpoints for outbound migration
  *
- * These endpoints allow migrating FROM Cirrus to another PDS.
+ * These endpoints allow migrating FROM Haven to another PDS.
  *
  * Flow:
  * 1. New PDS calls requestPlcOperationSignature (after user authenticates)

@@ -23,6 +23,7 @@ import {
 import { sendBrandedEmail, type BrandedEmailOptions } from "./email";
 import { hashPassword, passwordValidationError } from "./password";
 import { generateUserCode, normalizeUserCode } from "./codes";
+import { tokenDigest } from "./tenant-token-index";
 
 type AppContext = Context<{
 	Bindings: PDSEnv;
@@ -181,13 +182,14 @@ async function resolveAccount(
 	if (env.MULTI_TENANT === "true") {
 		const tenant = await resolveTenantAny(env, identifier).catch(() => null);
 		if (!tenant) return null;
-		const accounts = await listDirectoryAccounts(env);
-		const account = accounts.find((item) => item.did === tenant.did);
+		const profile = await directory(env)
+			.getAccountProfile(tenant.did)
+			.catch(() => null);
 		return {
 			did: tenant.did,
 			handle: tenant.handle,
-			email: account?.email ?? null,
-			enabled: account?.enabled ?? true,
+			email: profile?.email ?? null,
+			enabled: profile?.enabled ?? true,
 			tenant: tenant as unknown as ResolvedAccount["tenant"],
 		};
 	}
@@ -254,6 +256,15 @@ async function putEmailToken(
 			email.toLowerCase(),
 			Date.now() + TOKEN_TTL_MS,
 		);
+	if (env.MULTI_TENANT === "true" && env.TENANTS) {
+		await directory(env)
+			.putTokenIndex(
+				await tokenDigest(normalizeUserCode(token)),
+				account.did,
+				"email-token",
+			)
+			.catch(() => {});
+	}
 	return token;
 }
 
@@ -268,16 +279,38 @@ async function findAccountByToken(
 	stub: DurableObjectStub<AccountDurableObject>;
 } | null> {
 	const tokenHash = await hashToken(normalizeUserCode(token));
-	const accounts = await listDirectoryAccounts(env);
-	for (const item of accounts) {
-		const stub = await getAccountStub(env, item.did);
+	const digest = await tokenDigest(normalizeUserCode(token));
+	let candidateDids: string[] = [];
+	if (env.MULTI_TENANT === "true" && env.TENANTS) {
+		const indexed = await directory(env)
+			.lookupTokenIndex(digest)
+			.catch(() => null);
+		if (indexed && indexed.kind === "email-token") {
+			candidateDids = [indexed.did];
+		} else {
+			const scanUntil = Number(env.TOKEN_SCAN_UNTIL);
+			if (Number.isFinite(scanUntil) && Date.now() < scanUntil) {
+				const accounts = await listDirectoryAccounts(env);
+				candidateDids = accounts.map((item) => item.did);
+			}
+		}
+	} else {
+		candidateDids = [env.DID];
+	}
+	for (const did of candidateDids) {
+		const account = await resolveAccount(env, did);
+		if (!account) continue;
+		const stub = await getAccountStub(env, did);
 		if (!stub) continue;
 		const consumed = await stub.account().consumeEmailToken(tokenHash, kind);
 		if (consumed) {
+			if (env.MULTI_TENANT === "true" && env.TENANTS) {
+				await directory(env).deleteTokenIndex(digest).catch(() => {});
+			}
 			return {
 				did: consumed.did,
 				email: consumed.email,
-				account: item as ResolvedAccount,
+				account,
 				stub,
 			};
 		}
@@ -433,13 +466,7 @@ export function createParityRoutes(): Hono<{
 		const email = body.email.toLowerCase();
 		const account = await resolveAccount(c.env, email);
 		if (!account || !account.email) {
-			return c.json(
-				{
-					error: "InvalidRequest",
-					message: "account does not have an email address",
-				},
-				400,
-			);
+			return c.json({});
 		}
 		const token = await putEmailToken(c.env, account, "reset_password", email);
 		const link = `${appUrl(c.env)}/account/reset-password?token=${encodeURIComponent(token)}`;
@@ -492,18 +519,33 @@ export function createParityRoutes(): Hono<{
 				400,
 			);
 		}
-		const found = await findAccountByToken(c.env, body.token, "confirm_email");
-		if (!found || found.email.toLowerCase() !== body.email.toLowerCase()) {
+		const auth = c.get("auth");
+		const stub = await getAccountStub(c.env, auth.did);
+		if (!stub) {
 			return c.json(
 				{ error: "InvalidRequest", message: "Invalid or expired token" },
 				400,
 			);
 		}
-		await found.stub.account().setAccountSettings({ emailConfirmed: true });
-		await found.stub.account().setEmail(body.email.toLowerCase());
+		const tokenHash = await hashToken(normalizeUserCode(body.token));
+		const consumed = await stub
+			.account()
+			.consumeEmailToken(tokenHash, "confirm_email");
+		if (
+			!consumed ||
+			consumed.did !== auth.did ||
+			consumed.email.toLowerCase() !== body.email.toLowerCase()
+		) {
+			return c.json(
+				{ error: "InvalidRequest", message: "Invalid or expired token" },
+				400,
+			);
+		}
+		await stub.account().setAccountSettings({ emailConfirmed: true });
+		await stub.account().setEmail(body.email.toLowerCase());
 		if (c.env.MULTI_TENANT === "true" && c.env.TENANTS) {
 			await directory(c.env)
-				.setAccountEmail(found.did, body.email.toLowerCase())
+				.setAccountEmail(auth.did, body.email.toLowerCase())
 				.catch(() => {});
 		}
 		return c.json({});
@@ -1072,6 +1114,33 @@ export function createParityRoutes(): Hono<{
 			c.req.query("handle") ??
 			""
 		).toLowerCase();
+		const limit = Math.min(
+			Math.max(Number(c.req.query("limit") ?? 50) || 50, 1),
+			100,
+		);
+		const cursor = c.req.query("cursor") || undefined;
+		if (c.env.MULTI_TENANT === "true" && c.env.TENANTS) {
+			const page = await directory(c.env).searchAccounts(
+				query,
+				limit,
+				cursor,
+			);
+			return c.json({
+				accounts: page.accounts.map((account) => ({
+					did: account.did,
+					handle: account.handle,
+					email: account.email ?? undefined,
+					emailConfirmed: true,
+					indexedAt: new Date().toISOString(),
+					invitedBy: undefined,
+					invitesDisabled: false,
+					active: account.enabled,
+					status: account.enabled ? "active" : "deactivated",
+					takedown: undefined,
+				})),
+				...(page.nextCursor ? { cursor: page.nextCursor } : {}),
+			});
+		}
 		const accounts = (await listDirectoryAccounts(c.env)).filter(
 			(account) =>
 				!query ||
@@ -1079,15 +1148,16 @@ export function createParityRoutes(): Hono<{
 				account.handle.toLowerCase().includes(query) ||
 				(account.email ?? "").toLowerCase().includes(query),
 		);
-		const limit = Math.min(
-			Math.max(Number(c.req.query("limit") ?? 50) || 50, 1),
-			100,
-		);
+		const afterCursor = cursor
+			? accounts.filter((account) => account.did > cursor)
+			: accounts;
 		return c.json({
 			accounts: await Promise.all(
-				accounts.slice(0, limit).map((account) => adminView(c.env, account)),
+				afterCursor.slice(0, limit).map((account) => adminView(c.env, account)),
 			),
-			...(accounts.length > limit ? { cursor: accounts[limit - 1]?.did } : {}),
+			...(afterCursor.length > limit
+				? { cursor: afterCursor[limit - 1]?.did }
+				: {}),
 		});
 	});
 
@@ -1217,7 +1287,7 @@ export function createParityRoutes(): Hono<{
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · Cirrus</title>
+<title>${title} · Haven</title>
 <style>
 :root { color-scheme: light dark; --bg:#f4f5f7; --card:#fff; --ink:#111827; --muted:#6b7280; --line:#e5e7eb; --accent:#111827; --accent-ink:#fff; --danger:#b91c1c; --ok:#047857; }
 @media (prefers-color-scheme: dark) { :root { --bg:#09090b; --card:#18181b; --ink:#fafafa; --muted:#a1a1aa; --line:#27272a; --accent:#fafafa; --accent-ink:#09090b; } }
@@ -1239,7 +1309,7 @@ button:hover { opacity:.9; }
 .foot { margin-top:20px; padding-top:16px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); text-align:center; }
 </style>
 </head>
-<body><main class="card"><div class="brand"><span>☁️</span> Cirrus</div>${body}<div class="foot">Secure account recovery · Cirrus PDS</div></main></body>
+<body><main class="card"><div class="brand"><span>☁️</span> Haven</div>${body}<div class="foot">Secure account recovery · Haven PDS · Powered by Cirrus</div></main></body>
 </html>`,
 			{
 				status,
@@ -1332,7 +1402,7 @@ button:hover { opacity:.9; }
 		}
 		return accountPage(
 			"Confirm email",
-			`<h1>Confirm your email</h1><p>Confirm <strong>${escapePageHtml(email)}</strong> for your Cirrus account.</p>
+			`<h1>Confirm your email</h1><p>Confirm <strong>${escapePageHtml(email)}</strong> for your Haven account.</p>
 <form method="post" action="/account/confirm-email">
 <input type="hidden" name="token" value="${escapePageHtml(token)}">
 <input type="hidden" name="email" value="${escapePageHtml(email)}">
@@ -1371,6 +1441,70 @@ button:hover { opacity:.9; }
 		return accountPage(
 			"Email confirmed",
 			`<h1>Email confirmed</h1><div class="notice ok">${escapePageHtml(target)} is now confirmed on your account.</div><p>You can close this page.</p>`,
+		);
+	});
+
+	app.get("/account/delete", async (c) => {
+		const token = c.req.query("token") ?? "";
+		if (!token) {
+			return accountPage(
+				"Delete account",
+				`<h1>Delete account</h1><p>This link is missing its deletion token. Request a new deletion email from your client.</p>`,
+				400,
+			);
+		}
+		return accountPage(
+			"Delete account",
+			`<h1>Delete your account</h1><p>This permanently deletes your account and its data. This cannot be undone.</p>
+<form method="post" action="/account/delete">
+<input type="hidden" name="token" value="${escapePageHtml(token)}">
+<button type="submit">Delete account permanently</button>
+</form>`,
+		);
+	});
+
+	app.post("/account/delete", async (c) => {
+		const form = await c.req.formData().catch(() => null);
+		const token = form?.get("token");
+		if (typeof token !== "string" || token.trim().length < 10) {
+			return accountPage(
+				"Delete account",
+				`<h1>Could not delete account</h1><div class="notice error">Missing or invalid deletion token.</div>`,
+				400,
+			);
+		}
+		const found = await findAccountByToken(c.env, token, "delete_account");
+		if (!found) {
+			return accountPage(
+				"Delete account",
+				`<h1>Link expired</h1><div class="notice error">This deletion link is invalid, expired, or already used.</div>`,
+				400,
+			);
+		}
+		if (c.env.MULTI_TENANT === "true") {
+			await deleteTenantAccount(c.env, found.did);
+		} else if (found.did === c.env.DID) {
+			const stub = accountDOStub(c.env);
+			await stub.repo().emitAccountDeleted();
+			if (c.env.BLOBS) {
+				let cursor: string | undefined;
+				for (;;) {
+					const listed = await c.env.BLOBS.list({
+						prefix: `${c.env.DID}/`,
+						cursor,
+						limit: 500,
+					});
+					if (listed.objects.length > 0)
+						await c.env.BLOBS.delete(listed.objects.map((o) => o.key));
+					if (!listed.truncated) break;
+					cursor = listed.cursor;
+				}
+			}
+			await stub.wipeAllData();
+		}
+		return accountPage(
+			"Account deleted",
+			`<h1>Account deleted</h1><div class="notice ok">Your account and its data have been deleted.</div><p>You can close this page.</p>`,
 		);
 	});
 

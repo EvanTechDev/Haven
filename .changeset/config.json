@@ -3,7 +3,7 @@
 	"changelog": [
 		"@changesets/changelog-github",
 		{
-			"repo": "ascorbic/cirrus"
+			"repo": "EvanTechDev/Haven"
 		}
 	],
 	"commit": false,

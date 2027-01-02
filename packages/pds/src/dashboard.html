@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>CIRRUS</title>
+		<title>HAVEN</title>
 		<style>
 			* {
 				margin: 0;
@@ -403,7 +403,7 @@
 	</head>
 	<body>
 		<header>
-			<div class="brand">&#9729;&#65039; CIRRUS</div>
+			<div class="brand">&#9729;&#65039; HAVEN <small style="font-weight:400;opacity:.65">· Powered by Cirrus</small></div>
 			<div class="server-info">
 				<span class="hostname" id="cfg-hostname"></span>
 				<span class="ver" id="cfg-version"></span>
@@ -468,7 +468,7 @@
 
 				// -- Populate config into DOM --
 				const applyConfig = () => {
-					document.title = `CIRRUS \u00b7 ${CONFIG.hostname || ""}`;
+					document.title = `HAVEN \u00b7 ${CONFIG.hostname || ""}`;
 					$("cfg-hostname").textContent = CONFIG.hostname || "";
 					$("cfg-version").textContent = CONFIG.version
 						? `v${CONFIG.version}`

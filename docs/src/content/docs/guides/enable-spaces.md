@@ -7,7 +7,7 @@ Spaces are in **beta**. Read [the concepts page](/concepts/spaces/) first, espec
 
 ## Prerequisites
 
-- A deployed Cirrus PDS on `@getcirrus/pds` ≥ the first spaces release.
+- A deployed Haven PDS on `@gethaven/pds` ≥ the first spaces release.
 - Blob storage (the `BLOBS` R2 bucket) if you want blobs in spaces.
 
 ## 1. Add the Durable Object bindings
@@ -28,7 +28,7 @@ New projects scaffolded by `create-pds` already have these. Existing deployments
 ]
 ```
 
-If your worker entry re-exports from `@getcirrus/pds`, export the new classes too:
+If your worker entry re-exports from `@gethaven/pds`, export the new classes too:
 
 ```ts
 export {
@@ -36,7 +36,7 @@ export {
 	AccountDurableObject,
 	SpaceDurableObject,
 	SpaceIndexDurableObject,
-} from "@getcirrus/pds";
+} from "@gethaven/pds";
 ```
 
 The `v2` migration is additive and safe to deploy whether or not you enable the flag.
@@ -111,7 +111,7 @@ The beta (`@atproto/space` 0.1.0) is wire-compatible with the 2026-11-24 alpha. 
 
 ## Upgrading from the 2026-11-12 alpha
 
-The 2026-11-24 alpha changes how spaces are addressed: `at://{did}/space/{type}/{key}` becomes `at:space/{did}/{type}/{key}`, in every request and response, token and archive. Cirrus accepts only the new form, as the reference PDS does. The space schema moves to version 4, so after upgrading:
+The 2026-11-24 alpha changes how spaces are addressed: `at://{did}/space/{type}/{key}` becomes `at:space/{did}/{type}/{key}`, in every request and response, token and archive. Haven accepts only the new form, as the reference PDS does. The space schema moves to version 4, so after upgrading:
 
 1. Deploy. Your existing spaces are stored under their old URIs, so they stop being reachable: requests in the new form answer `SpaceNotFound`, and `pds spaces status` lists the old ones as outdated.
 2. Run `pds spaces reset`, then recreate your spaces. The KEM key carries over.

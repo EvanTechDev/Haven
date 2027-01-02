@@ -1,5 +1,5 @@
 ---
-"@getcirrus/oauth-provider": patch
+"@gethaven/oauth-provider": patch
 ---
 
 OAuth authorization server metadata now advertises `protected_resources`,

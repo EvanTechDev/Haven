@@ -779,7 +779,7 @@ app.get("/admin/overview", async (c) => {
 	return c.json(
 		{
 			status,
-			version: `cirrus ${version}`,
+			version: `haven ${version}`,
 			multiTenant,
 			spacesEnabled: isSpacesEnabled(c.env),
 			spacesConfigured: Boolean(c.env.SPACES && c.env.SPACES_INDEX),
@@ -853,13 +853,13 @@ app.get("/xrpc/_health", async (c) => {
 			await c.env
 				.TENANTS!.get(c.env.TENANTS!.idFromName("directory"))
 				.listAccounts();
-			return c.json({ status: "ok", version: `cirrus ${version}` });
+			return c.json({ status: "ok", version: `haven ${version}` });
 		}
 		const accountDO = getAccountDO(c.env);
 		await accountDO.healthCheck();
-		return c.json({ status: "ok", version: `cirrus ${version}` });
+		return c.json({ status: "ok", version: `haven ${version}` });
 	} catch {
-		return c.json({ status: "unhealthy", version: `cirrus ${version}` }, 503);
+		return c.json({ status: "unhealthy", version: `haven ${version}` }, 503);
 	}
 });
 
@@ -867,7 +867,7 @@ app.get("/xrpc/_health", async (c) => {
 app.get("/", async (c) => {
 	if (c.env.MULTI_TENANT === "true") {
 		return c.html(
-			`<!doctype html><html><head><title>Cirrus PDS</title></head><body><h1>Cirrus PDS</h1><p>Invite-managed multi-user Personal Data Server.</p></body></html>`,
+			`<!doctype html><html><head><title>Haven PDS</title></head><body><h1>Haven PDS</h1><p>Invite-managed multi-user Personal Data Server.</p></body></html>`,
 		);
 	}
 	const handle = await identity.getHandle(c.env, getAccountDO(c.env));
@@ -915,7 +915,7 @@ app.get("/status", async (c) => {
 	if (c.env.MULTI_TENANT === "true") {
 		return c.json({
 			status: "ok",
-			version: `cirrus ${version}`,
+			version: `haven ${version}`,
 			multiTenant: true,
 		});
 	}
@@ -1130,7 +1130,7 @@ app.post("/xrpc/com.atproto.identity.updateHandle", requireAuth, (c) =>
 );
 
 // Identity management for outbound migration
-// These endpoints allow migrating FROM Cirrus to another PDS
+// These endpoints allow migrating FROM Haven to another PDS
 app.post(
 	"/xrpc/com.atproto.identity.requestPlcOperationSignature",
 	requireAuth,

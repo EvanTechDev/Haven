@@ -171,8 +171,8 @@ const KEY_BACKUP_TEXT: Record<
 	signing: {
 		name: "signing key",
 		label: "Signing Key",
-		title: "Cirrus PDS Signing Key",
-		heading: "CIRRUS PDS SIGNING KEY",
+		title: "Haven PDS Signing Key",
+		heading: "HAVEN PDS SIGNING KEY",
 		filePrefix: "signing-key-backup",
 		tag: "signing-key",
 		warning: "WARNING: This key controls your identity!",

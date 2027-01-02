@@ -134,7 +134,12 @@ export async function decryptSpaceBytes(
 	stored: Uint8Array,
 	aad: string,
 ): Promise<Uint8Array> {
-	if (!isEncryptedSpaceBytes(stored)) return stored;
+	if (!isEncryptedSpaceBytes(stored)) {
+		throw new SpaceError(
+			"SpaceDecryptionFailed",
+			"Expected an encrypted space envelope",
+		);
+	}
 	if (stored.length < MAGIC.length + IV_LENGTH + TAG_LENGTH) {
 		throw new SpaceError(
 			"SpaceDecryptionFailed",

@@ -1,17 +1,17 @@
 {
-	"name": "cirrus",
+	"name": "haven",
 	"private": true,
 	"version": "1.0.0",
-	"description": "Cirrus \u2013 A single-user AT Protocol PDS on Cloudflare Workers",
+	"description": "Haven \u2013 A single-user AT Protocol PDS on Cloudflare Workers",
 	"scripts": {
-		"check": "bun run --filter '@getcirrus/*' --filter 'create-pds' --filter 'upgrade-pds' check",
-		"test": "bun run --filter '@getcirrus/*' --filter 'create-pds' --filter 'upgrade-pds' test",
-		"build": "bun run --filter '@getcirrus/*' --filter 'create-pds' --filter 'upgrade-pds' build",
+		"check": "bun run --filter '@gethaven/*' --filter 'create-pds' --filter 'upgrade-pds' check",
+		"test": "bun run --filter '@gethaven/*' --filter 'create-pds' --filter 'upgrade-pds' test",
+		"build": "bun run --filter '@gethaven/*' --filter 'create-pds' --filter 'upgrade-pds' build",
 		"format": "bun fmt --ignore-pattern 'packages/create-pds/templates/pds-worker/public/**' packages demos apps docs",
 		"format:check": "bun fmt --check --ignore-pattern 'packages/create-pds/templates/pds-worker/public/**' packages demos apps docs",
 		"lint": "bun lint --ignore-pattern 'packages/create-pds/templates/pds-worker/public/**' packages demos apps",
 		"workflows:check": "bun scripts/check-workflows.ts",
-		"typecheck": "bun run --filter '@getcirrus/pds' --filter '@getcirrus/oauth-provider' --filter '@getcirrus/spaces' --filter '@getcirrus/space-conformance' --filter '@getcirrus/check' --filter 'create-pds' --filter 'upgrade-pds' typecheck",
+		"typecheck": "bun run --filter '@gethaven/pds' --filter '@gethaven/oauth-provider' --filter '@gethaven/spaces' --filter '@gethaven/space-conformance' --filter '@gethaven/check' --filter 'create-pds' --filter 'upgrade-pds' typecheck",
 		"knip": "knip"
 	},
 	"keywords": [],

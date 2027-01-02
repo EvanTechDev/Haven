@@ -249,7 +249,7 @@ function EmailDocument({
 							<Section style={styles.header}>
 								<Section style={styles.brandRow}>
 									<Text style={styles.brandMark}>☁</Text>
-									<Text style={styles.brandName}>Cirrus</Text>
+									<Text style={styles.brandName}>Haven</Text>
 								</Section>
 							</Section>
 							<Section style={styles.content}>
@@ -276,9 +276,9 @@ function EmailDocument({
 							<Hr style={styles.divider} />
 							<Section style={styles.footer}>
 								<Text style={styles.footerText}>
-									You received this email because of an action on your Cirrus
+									You received this email because of an action on your Haven
 									account at {hostname}. If you did not request it, you can
-									ignore this message.
+									ignore this message. Powered by Cirrus.
 								</Text>
 							</Section>
 						</Section>

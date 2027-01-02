@@ -1,4 +1,4 @@
-# @getcirrus/pds
+# @gethaven/pds
 
 ## 0.20.2
 
@@ -15,12 +15,12 @@
   The beta is wire-compatible with the 2026-11-24 alpha: space URIs, tokens, MACs, archives and the stored space data are unchanged. Upgrading needs no `pds spaces reset`. Your spaces, members and KEM key carry over, and you don't need to change any config.
 
   - `com.atproto.space.importRepo` no longer takes policy and member records (`com.atproto.space.policy`, `com.atproto.memberspace.member`) from the imported archive. When you import a space you own, they are published again from the space's configuration, as set by `importSpaceMeta`. This matches the reference PDS.
-  - `@getcirrus/spaces` and `@getcirrus/space-conformance` now depend on `@atproto/space`, `@atproto/crypto` and the `@atproto/lex-*` packages as normal dependencies instead of bundling pinned alpha builds, and `@getcirrus/oauth-provider` uses `@atproto/oauth-scopes` 0.6.0. Projects that install with pnpm 11 may see these `@atproto` releases added to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` while they are less than a day old; that is expected.
-  - `ALPHA_BUILD` in `@getcirrus/space-conformance` is now `"0.1.0"`, the `@atproto/space` release the suite is calibrated against.
+  - `@gethaven/spaces` and `@gethaven/space-conformance` now depend on `@atproto/space`, `@atproto/crypto` and the `@atproto/lex-*` packages as normal dependencies instead of bundling pinned alpha builds, and `@gethaven/oauth-provider` uses `@atproto/oauth-scopes` 0.6.0. Projects that install with pnpm 11 may see these `@atproto` releases added to `minimumReleaseAgeExclude` in `pnpm-workspace.yaml` while they are less than a day old; that is expected.
+  - `ALPHA_BUILD` in `@gethaven/space-conformance` is now `"0.1.0"`, the `@atproto/space` release the suite is calibrated against.
 
 - Updated dependencies [[`7180315`](https://github.com/ascorbic/cirrus/commit/71803152785d3d467fc67a1a975878c5fbaedccd), [`8e003a8`](https://github.com/ascorbic/cirrus/commit/8e003a8e3a9acec89bb8454b03468777e6f0730a), [`cf46385`](https://github.com/ascorbic/cirrus/commit/cf463857d24b0219856d7497fd4ee4673a5b89ad)]:
-  - @getcirrus/oauth-provider@0.8.0
-  - @getcirrus/spaces@0.3.0
+  - @gethaven/oauth-provider@0.8.0
+  - @gethaven/spaces@0.3.0
 
 ## 0.20.1
 
@@ -37,7 +37,7 @@
 
 - [#263](https://github.com/ascorbic/cirrus/pull/263) [`bcb6808`](https://github.com/ascorbic/cirrus/commit/bcb6808ce0a192e6541052e38274bf76512b935b) Thanks [@ascorbic](https://github.com/ascorbic)! - The 0.19.0 release notes for atproto spaces now list what an existing project has to change: the R2 lifecycle rule for staged blob uploads, and the Durable Object bindings, migration, and worker exports needed to enable spaces. There is no code change in this release. It exists so that `upgrade-pds`, which reads each package's changelog at its release tag, shows those instructions.
 - Updated dependencies [[`d70f7c4`](https://github.com/ascorbic/cirrus/commit/d70f7c4e6ea944945d6985b4c0ce39915226e569), [`bcb6808`](https://github.com/ascorbic/cirrus/commit/bcb6808ce0a192e6541052e38274bf76512b935b)]:
-  - @getcirrus/oauth-provider@0.7.1
+  - @gethaven/oauth-provider@0.7.1
 
 ## 0.20.0
 
@@ -67,7 +67,7 @@
   - New: `clearRecords`, `removeWriter`, `importRepo`, `exportSpaceMeta` and `importSpaceMeta`. `pds spaces export` writes STAR archives that the new import endpoints accept.
   - The DID document no longer has an `#atproto_space_host` service entry.
 
-  `@getcirrus/spaces` now bundles `@atproto/space` and its alpha dependencies, several of which have broken releases that package managers would otherwise install in their place.
+  `@gethaven/spaces` now bundles `@atproto/space` and its alpha dependencies, several of which have broken releases that package managers would otherwise install in their place.
 
 - [#256](https://github.com/ascorbic/cirrus/pull/256) [`9ca9c2f`](https://github.com/ascorbic/cirrus/commit/9ca9c2f5824a19d31febf24d5f358dcddc88f224) Thanks [@ascorbic](https://github.com/ascorbic)! - Update atproto spaces to the 2026-11-17 alpha (`0.0.0-spaces-alpha-20261117141222`), which carries the 2026-11-12 protocol changes. This is a breaking alpha change: the space schema moves to version 3, so existing space data refuses to open until you run `pds spaces reset`, and apps and syncers built against the 2026-11-05 alpha need updating.
 
@@ -113,8 +113,8 @@
 
 - [#261](https://github.com/ascorbic/cirrus/pull/261) [`dfc9fff`](https://github.com/ascorbic/cirrus/commit/dfc9fffb7f2712232419ddcb974244ca237d83f8) Thanks [@ascorbic](https://github.com/ascorbic)! - PLC update operations are submitted with `If-Match: *`, from both the PDS (`com.atproto.identity.submitPlcOperation`, used by `pds spaces kem --publish`, `pds rotation-keys` and migrations) and the CLI. This tells plc.directory that the DID already exists, so the update is rate-limited per identifier rather than per IP, which matters on Workers, whose egress IPs are shared by many sites. Genesis operations never carry the header. Directories that predate it ignore it.
 - Updated dependencies [[`de476f5`](https://github.com/ascorbic/cirrus/commit/de476f57ba1fb936c6480a8fc278b6c7fc250cab), [`a8c4a9f`](https://github.com/ascorbic/cirrus/commit/a8c4a9f4bf22a86609b51d425cf19c056fb27d8a), [`0adc5fb`](https://github.com/ascorbic/cirrus/commit/0adc5fbd6426b1c6500088ae5e20aa8b43346e34), [`9ca9c2f`](https://github.com/ascorbic/cirrus/commit/9ca9c2f5824a19d31febf24d5f358dcddc88f224), [`9ca9c2f`](https://github.com/ascorbic/cirrus/commit/9ca9c2f5824a19d31febf24d5f358dcddc88f224), [`dfc9fff`](https://github.com/ascorbic/cirrus/commit/dfc9fffb7f2712232419ddcb974244ca237d83f8), [`a8c4a9f`](https://github.com/ascorbic/cirrus/commit/a8c4a9f4bf22a86609b51d425cf19c056fb27d8a)]:
-  - @getcirrus/spaces@0.2.0
-  - @getcirrus/oauth-provider@0.7.0
+  - @gethaven/spaces@0.2.0
+  - @gethaven/oauth-provider@0.7.0
 
 ## 0.19.0
 
@@ -139,8 +139,8 @@
 ### Patch Changes
 
 - Updated dependencies [[`5762e22`](https://github.com/ascorbic/cirrus/commit/5762e22a9ece71a83eb4b3d67ae5a773c637ee7d), [`5762e22`](https://github.com/ascorbic/cirrus/commit/5762e22a9ece71a83eb4b3d67ae5a773c637ee7d)]:
-  - @getcirrus/spaces@0.1.0
-  - @getcirrus/oauth-provider@0.6.0
+  - @gethaven/spaces@0.1.0
+  - @gethaven/oauth-provider@0.6.0
 
 ## 0.18.0
 
@@ -219,7 +219,7 @@
   - `com.atproto.server.getAccountInviteCodes` is now implemented and returns `{ codes: [] }` for authenticated callers (Cirrus has `inviteCodeRequired: false`, so there are no invite codes to list). Previously it fell through to the AppView proxy and returned 501.
 
 - Updated dependencies [[`ec284fd`](https://github.com/ascorbic/cirrus/commit/ec284fde3544e9ea4e2b6b085f718de449e4862e), [`54ab459`](https://github.com/ascorbic/cirrus/commit/54ab459588393a58ea906977c1ffc8996d8d0700), [`22f09de`](https://github.com/ascorbic/cirrus/commit/22f09def6b2ed644fb88b3f707fde4da35a6f04a), [`47c8c1e`](https://github.com/ascorbic/cirrus/commit/47c8c1e401dff16c3983a2151cffd20bc83551d6), [`aed8e1b`](https://github.com/ascorbic/cirrus/commit/aed8e1b629afe9d2eae6d2d5b9c5265d769b057b)]:
-  - @getcirrus/oauth-provider@0.5.0
+  - @gethaven/oauth-provider@0.5.0
 
 ## 0.15.2
 
@@ -286,7 +286,7 @@
   - The PDS auth middleware now sends `WWW-Authenticate: DPoP error="invalid_token"` on 401 responses for invalid/expired OAuth access tokens, as required by the atproto XRPC spec. Clients that gate refresh on this header (indigo, and others) will now refresh automatically instead of staying logged-in-but-broken until the user signs out.
 
 - Updated dependencies [[`ec935b1`](https://github.com/ascorbic/cirrus/commit/ec935b16b7f44b22ff325781e0c88ccc3d07e599), [`d1a7074`](https://github.com/ascorbic/cirrus/commit/d1a70748126870274980d76e230719e29f408290)]:
-  - @getcirrus/oauth-provider@0.4.0
+  - @gethaven/oauth-provider@0.4.0
 
 ## 0.13.0
 
@@ -317,7 +317,7 @@
   Client metadata was re-fetched from the network on every OAuth request instead of using the cache, adding latency to token exchanges and making auth fragile when client metadata endpoints are slow or unavailable.
 
 - Updated dependencies [[`e76f1e4`](https://github.com/ascorbic/cirrus/commit/e76f1e40c3a251c778d257b1715b3d56a3ced5a4), [`127f3db`](https://github.com/ascorbic/cirrus/commit/127f3db0f23e2d13ef71a23de6f85a26b1b83c94)]:
-  - @getcirrus/oauth-provider@0.3.2
+  - @gethaven/oauth-provider@0.3.2
 
 ## 0.10.5
 
@@ -373,7 +373,7 @@
 ### Patch Changes
 
 - Updated dependencies [[`982e067`](https://github.com/ascorbic/cirrus/commit/982e067aec5b7a3ec0f30bdf14146612fabca186)]:
-  - @getcirrus/oauth-provider@0.3.1
+  - @gethaven/oauth-provider@0.3.1
 
 ## 0.10.0
 
@@ -472,7 +472,7 @@
 ### Patch Changes
 
 - Updated dependencies [[`356735e`](https://github.com/ascorbic/cirrus/commit/356735e92daff0354c8238728029c072a4b1952b), [`7074a27`](https://github.com/ascorbic/cirrus/commit/7074a2707797c6e0d1aace48ab02ca783c43e85e)]:
-  - @getcirrus/oauth-provider@0.3.0
+  - @gethaven/oauth-provider@0.3.0
 
 ## 0.5.0
 
@@ -483,7 +483,7 @@
 ### Patch Changes
 
 - Updated dependencies [[`e5507d1`](https://github.com/ascorbic/cirrus/commit/e5507d1ced8ed70e2981b737978d97967e4e8cd8)]:
-  - @getcirrus/oauth-provider@0.2.1
+  - @gethaven/oauth-provider@0.2.1
 
 ## 0.4.1
 
@@ -494,7 +494,7 @@
   Returns the user's DID (sub) and handle (preferred_username) for OpenID Connect compatibility.
 
 - Updated dependencies [[`2ea70ce`](https://github.com/ascorbic/cirrus/commit/2ea70ceb8a52de50787d06e38e1ddb5b31a051d2)]:
-  - @getcirrus/oauth-provider@0.2.0
+  - @gethaven/oauth-provider@0.2.0
 
 ## 0.4.0
 
@@ -564,7 +564,7 @@
 - [#58](https://github.com/ascorbic/cirrus/pull/58) [`adedb2b`](https://github.com/ascorbic/cirrus/commit/adedb2b075f3a6819b1de03996eff3c9a1c618b9) Thanks [@ascorbic](https://github.com/ascorbic)! - Respect user's package manager choice in CLI commands. All CLI commands (init, migrate, activate, deactivate) now detect and use the user's package manager consistently. Changed `wrangler deploy` references to use the appropriate package manager command (e.g., `pnpm run deploy`).
 
 - Updated dependencies [[`95ffff6`](https://github.com/ascorbic/cirrus/commit/95ffff6766325822fe621ff82f1c3ab8850dcdea), [`30910f7`](https://github.com/ascorbic/cirrus/commit/30910f71596b04947a0c157acd4bf6edb3a3d298)]:
-  - @getcirrus/oauth-provider@0.1.3
+  - @gethaven/oauth-provider@0.1.3
 
 ## 0.2.5
 
@@ -579,17 +579,17 @@
 - [#47](https://github.com/ascorbic/cirrus/pull/47) [`b4de6fa`](https://github.com/ascorbic/cirrus/commit/b4de6fa1117d37a6df4fa271404544f883757e07) Thanks [@ascorbic](https://github.com/ascorbic)! - Rename to Cirrus
 
 - Updated dependencies [[`b4de6fa`](https://github.com/ascorbic/cirrus/commit/b4de6fa1117d37a6df4fa271404544f883757e07)]:
-  - @getcirrus/oauth-provider@0.1.2
+  - @gethaven/oauth-provider@0.1.2
 
 ## 0.2.3
 
 ### Patch Changes
 
-- [#48](https://github.com/ascorbic/cirrus/pull/48) [`8362bae`](https://github.com/ascorbic/cirrus/commit/8362bae095b37cdf4a4d9c5232fe3ed55d201531) Thanks [@ascorbic](https://github.com/ascorbic)! - Deprecate packages in favor of @getcirrus/pds and @getcirrus/oauth-provider
+- [#48](https://github.com/ascorbic/cirrus/pull/48) [`8362bae`](https://github.com/ascorbic/cirrus/commit/8362bae095b37cdf4a4d9c5232fe3ed55d201531) Thanks [@ascorbic](https://github.com/ascorbic)! - Deprecate packages in favor of @gethaven/pds and @gethaven/oauth-provider
 
   These packages have been renamed and will no longer receive updates under the @ascorbic scope. Please migrate to the new package names:
-  - `@ascorbic/pds` → `@getcirrus/pds`
-  - `@ascorbic/atproto-oauth-provider` → `@getcirrus/oauth-provider`
+  - `@ascorbic/pds` → `@gethaven/pds`
+  - `@ascorbic/atproto-oauth-provider` → `@gethaven/oauth-provider`
 
 - Updated dependencies [[`8362bae`](https://github.com/ascorbic/cirrus/commit/8362bae095b37cdf4a4d9c5232fe3ed55d201531)]:
   - @ascorbic/atproto-oauth-provider@0.1.1

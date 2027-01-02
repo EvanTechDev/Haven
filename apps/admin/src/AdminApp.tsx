@@ -405,7 +405,10 @@ export default function AdminApp() {
 							<span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
 								<Cloud className="size-4" />
 							</span>
-							Cirrus PDS
+							Haven PDS
+							<span className="font-normal text-xs">
+								· Powered by Cirrus
+							</span>
 						</div>
 						<CardTitle className="text-2xl">Admin console</CardTitle>
 						<CardDescription>
@@ -459,10 +462,10 @@ export default function AdminApp() {
 							</span>
 							<div>
 								<div className="text-sm font-semibold leading-tight">
-									Cirrus
+									Haven
 								</div>
 								<div className="text-xs text-muted-foreground">
-									Admin console
+									Admin console · Powered by Cirrus
 								</div>
 							</div>
 						</div>

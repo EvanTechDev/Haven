@@ -13,6 +13,39 @@ import { fetchRemoteJwks } from "./client-auth.js";
 
 export type { OAuthClientMetadata };
 
+const MAX_METADATA_BYTES = 64 * 1024;
+const MAX_STALE_MS = 24 * 60 * 60 * 1000;
+const FETCH_DEADLINE_MS = 10_000;
+
+async function readLimitedText(res: Response, maxBytes: number): Promise<string> {
+	const reader = res.body?.getReader();
+	if (!reader) {
+		if (typeof res.json === "function") {
+			return JSON.stringify(await res.json());
+		}
+		return "";
+	}
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > maxBytes) {
+			await reader.cancel().catch(() => {});
+			throw new Error("response too large");
+		}
+		chunks.push(value);
+	}
+	const out = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		out.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return new TextDecoder().decode(out);
+}
+
 /**
  * Client resolution error
  */
@@ -73,14 +106,41 @@ function isLocalhostClient(value: string): boolean {
  * Per AT Protocol spec, redirect_uri and scope are encoded as query params.
  * Defaults to http://127.0.0.1/ and http://[::1]/ for redirect URIs.
  */
+function isLoopbackRedirectUri(value: string): boolean {
+	try {
+		const url = new URL(value);
+		if (url.protocol !== "http:") return false;
+		if (url.username || url.password) return false;
+		return (
+			url.hostname === "127.0.0.1" ||
+			url.hostname === "[::1]" ||
+			url.hostname === "localhost"
+		);
+	} catch {
+		return false;
+	}
+}
+
 function parseLocalhostClientMetadata(clientId: string): ClientMetadata {
 	const url = new URL(clientId);
+	if (url.pathname !== "/" || url.username || url.password) {
+		throw new ClientResolutionError(
+			"Invalid localhost client ID",
+			"invalid_client",
+		);
+	}
 
 	// Get redirect_uri from query params, default to loopback addresses
 	const redirectUriParam = url.searchParams.get("redirect_uri");
 	const redirectUris = redirectUriParam
 		? [redirectUriParam]
 		: ["http://127.0.0.1/", "http://[::1]/"];
+	if (!redirectUris.every(isLoopbackRedirectUri)) {
+		throw new ClientResolutionError(
+			"Localhost client redirect_uri must be an http loopback address",
+			"invalid_client",
+		);
+	}
 
 	// Scope is informational for localhost clients
 	const scope = url.searchParams.get("scope") ?? "atproto";
@@ -209,18 +269,23 @@ export class ClientResolver {
 		// the stale cached metadata rather than failing the login.
 		let response: Response | undefined;
 		let fetchError: unknown;
+		const deadline = Date.now() + FETCH_DEADLINE_MS;
 		for (let attempt = 0; attempt < 3 && !response; attempt++) {
+			if (Date.now() >= deadline) break;
 			if (attempt > 0) {
 				await new Promise((r) => setTimeout(r, attempt * 400));
 			}
 			try {
+				const remaining = deadline - Date.now();
+				if (remaining <= 0) break;
 				const res = await this.fetchFn(metadataUrl, {
 					headers: {
 						Accept: "application/json",
 						"User-Agent":
 							"Haven PDS (atproto OAuth client; +https://pds2.xyehr.cn)",
 					},
-					signal: AbortSignal.timeout(5000),
+					redirect: "manual",
+					signal: AbortSignal.timeout(Math.min(5000, remaining)),
 				});
 				if (res.ok || (res.status !== 429 && res.status < 500)) {
 					response = res;
@@ -231,8 +296,12 @@ export class ClientResolver {
 				fetchError = e;
 			}
 		}
+		const staleAllowed =
+			staleCached?.tokenEndpointAuthMethod !== undefined &&
+			typeof staleCached.cachedAt === "number" &&
+			Date.now() - staleCached.cachedAt <= MAX_STALE_MS;
 		if (!response) {
-			if (staleCached?.tokenEndpointAuthMethod !== undefined) {
+			if (staleAllowed && staleCached) {
 				return staleCached;
 			}
 			throw new ClientResolutionError(
@@ -242,7 +311,7 @@ export class ClientResolver {
 		}
 
 		if (!response.ok) {
-			if (staleCached?.tokenEndpointAuthMethod !== undefined) {
+			if (staleAllowed && staleCached) {
 				return staleCached;
 			}
 			throw new ClientResolutionError(
@@ -253,7 +322,8 @@ export class ClientResolver {
 
 		let doc: OAuthClientMetadata;
 		try {
-			const json = await response.json();
+			const text = await readLimitedText(response, MAX_METADATA_BYTES);
+			const json = JSON.parse(text);
 			doc = oauthClientMetadataSchema.parse(json);
 		} catch (e) {
 			throw new ClientResolutionError(
@@ -349,9 +419,11 @@ export class ClientResolver {
 		redirectUri: string,
 	): boolean {
 		try {
+			if (!isLoopbackRedirectUri(redirectUri)) return false;
 			const redirect = new URL(redirectUri);
 
 			for (const allowed of allowedUris) {
+				if (!isLoopbackRedirectUri(allowed)) continue;
 				const allowedUrl = new URL(allowed);
 				// Match scheme, hostname, and path - ignore port
 				if (

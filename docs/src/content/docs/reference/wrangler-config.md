@@ -1,6 +1,6 @@
 ---
 title: wrangler.jsonc
-description: The Cloudflare Worker config file Cirrus uses, with every field explained.
+description: The Cloudflare Worker config file Haven uses, with every field explained.
 ---
 
 `wrangler.jsonc` is the Cloudflare Workers configuration. The scaffolded project ships with a pre-filled version. This page documents what each field controls.
@@ -67,15 +67,15 @@ Pick something unique to the account.
 
 ### `main`
 
-Entry point for the Worker. Always `src/index.ts` in a scaffolded project. The file re-exports the Cirrus Worker from `@getcirrus/pds`.
+Entry point for the Worker. Always `src/index.ts` in a scaffolded project. The file re-exports the Haven Worker from `@gethaven/pds`.
 
 ### `compatibility_date`
 
-The compatibility date for Cloudflare Workers runtime features. Cirrus requires at least `2024-04-03` for Durable Object RPC. Newer dates pick up newer runtime features. The scaffolder sets a recent date.
+The compatibility date for Cloudflare Workers runtime features. Haven requires at least `2024-04-03` for Durable Object RPC. Newer dates pick up newer runtime features. The scaffolder sets a recent date.
 
 ### `compatibility_flags`
 
-Runtime feature flags. Cirrus needs `nodejs_compat` for some npm dependencies.
+Runtime feature flags. Haven needs `nodejs_compat` for some npm dependencies.
 
 ## Vars
 
@@ -98,7 +98,7 @@ Changing `vars` requires a redeploy. Cloudflare does not hot-reload.
 
 The `name` is what the Worker code uses to look up the binding (`env.ACCOUNT`). The `class_name` matches the exported class in the Worker.
 
-Cirrus exports `AccountDurableObject` from its main entry. Do not rename the binding without coordinating with the Cirrus code.
+Haven exports `AccountDurableObject` from its main entry. Do not rename the binding without coordinating with the Haven code.
 
 ## Migrations
 
@@ -113,7 +113,7 @@ Cirrus exports `AccountDurableObject` from its main entry. Do not rename the bin
 ]
 ```
 
-The migrations block declares Durable Object class changes over time. `new_sqlite_classes` means the class uses Cloudflare's SQLite-backed Durable Objects (required for Cirrus).
+The migrations block declares Durable Object class changes over time. `new_sqlite_classes` means the class uses Cloudflare's SQLite-backed Durable Objects (required for Haven).
 
 Updates that introduce a Durable Object class or binding do require a migration update, plus matching Worker entry exports. In particular, 0.19.0 and later require the four bindings/exports and `v1`–`v3` migrations shown above. `upgrade-pds` prints the exact diff for older projects; do not assume existing projects need no migration changes.
 
@@ -147,13 +147,13 @@ The bucket is created on first deploy if it does not exist.
 }
 ```
 
-Enables Cloudflare's Workers Logs. Required to see Cirrus's log output in the dashboard. No reason to disable for normal operation.
+Enables Cloudflare's Workers Logs. Required to see Haven's log output in the dashboard. No reason to disable for normal operation.
 
 ## Things to avoid changing
 
-- **The `ACCOUNT` Durable Object binding name.** Cirrus reads `env.ACCOUNT` by that exact name.
-- **The `BLOBS` R2 binding name.** Cirrus reads `env.BLOBS` by that exact name.
-- **`new_sqlite_classes`.** Cirrus depends on SQLite-backed Durable Objects.
+- **The `ACCOUNT` Durable Object binding name.** Haven reads `env.ACCOUNT` by that exact name.
+- **The `BLOBS` R2 binding name.** Haven reads `env.BLOBS` by that exact name.
+- **`new_sqlite_classes`.** Haven depends on SQLite-backed Durable Objects.
 
 ## Things safe to change
 

@@ -25,14 +25,14 @@ export interface DependencyChange {
 	toVersion: string;
 }
 
-/** A direct Cirrus dependency whose specifier the project manages itself. */
+/** A direct Haven dependency whose specifier the project manages itself. */
 export interface SkippedDependency {
 	name: string;
 	specifier: string;
 	reason: string;
 }
 
-/** A Cirrus package installed through `@getcirrus/pds`, not declared by the project. */
+/** A Haven package installed through `@gethaven/pds`, not declared by the project. */
 export interface TransitiveChange {
 	name: string;
 	/** Absent when the package was not a dependency of the installed release. */
@@ -58,7 +58,7 @@ export interface UpgradePlan {
 	projectRoot: string;
 	packageManager: PackageManager;
 	tag: string;
-	/** The `@getcirrus/pds` version the release entries start after, when it is not the installed one. */
+	/** The `@gethaven/pds` version the release entries start after, when it is not the installed one. */
 	from?: string;
 	/** Whether `from` was given with `--from` or read from the deployed PDS. */
 	fromSource?: "option" | "deployed";

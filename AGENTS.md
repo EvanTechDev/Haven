@@ -28,14 +28,14 @@ This file provides guidance to agentic coding tools when working with code in th
 This is a monorepo using bun workspaces with the following structure:
 
 - **Root** (`cirrus`): Workspace configuration, shared tooling, plan documents
-- **packages/pds**: The main PDS library (`@getcirrus/pds`)
-- **packages/spaces**: Spaces engine (`@getcirrus/spaces`, beta)
-- **packages/space-conformance**: Spaces conformance suite (`@getcirrus/space-conformance`)
+- **packages/pds**: The main PDS library (`@gethaven/pds`)
+- **packages/spaces**: Spaces engine (`@gethaven/spaces`, beta)
+- **packages/space-conformance**: Spaces conformance suite (`@gethaven/space-conformance`)
 - **packages/space-conformance-matrix**: Private matrix runner
-- **apps/check**: Solid web PDS verifier (`@getcirrus/check`)
-- **packages/oauth-provider**: OAuth 2.1 Provider (`@getcirrus/oauth-provider`)
+- **apps/check**: Solid web PDS verifier (`@gethaven/check`)
+- **packages/oauth-provider**: OAuth 2.1 Provider (`@gethaven/oauth-provider`)
 - **packages/create-pds**: CLI scaffolding tool (`create-pds`)
-- **packages/upgrade-pds**: Upgrade CLI (`upgrade-pds`) that bumps a project's Cirrus packages and writes `.cirrus/UPGRADE.md`
+- **packages/upgrade-pds**: Upgrade CLI (`upgrade-pds`) that bumps a project's Haven packages and writes `.cirrus/UPGRADE.md`
 - **demos/pds**: Demo PDS deployment
 
 ## Commands

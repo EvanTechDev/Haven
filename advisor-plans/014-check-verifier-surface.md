@@ -18,13 +18,13 @@
 `apps/check` is a production-deployed Solid SPA verifier at `https://check.cirrus.earth` (`wrangler.jsonc` route) with check suites for identity, server, repo read/write, blobs, firehose, OAuth discovery, account, plus Spaces conformance. But:
 - It has no README, no docs mention (monitor page only lists `pds status`, dashboard, Cloudflare logs; deploy checklist suggests manual curl/@atcute/cli), and no tests (0 test files).
 - Recent runs are stored only in browser `localStorage` (`src/lib/recent.ts`), so results can't be shared, attached to issues/PRs, or run in CI.
-- Published `@getcirrus/space-conformance` already demonstrates demand for a CLI-distributed check suite. Users/hosting providers can't discover or leverage the verifier systematically.
+- Published `@gethaven/space-conformance` already demonstrates demand for a CLI-distributed check suite. Users/hosting providers can't discover or leverage the verifier systematically.
 
 This plan documents it, adds a shareable/JSON report export, adds basic tests, and optionally extracts a CLI/Action for CI (or stages the CLI design with clear scope).
 
 ## Current state
 
-- `apps/check/package.json`: private `@getcirrus/check` v0.0.0, scripts `dev`, `build`, `preview`, `wrangler:dev`, `deploy`, `check: tsc --noEmit`; no `test` script. Dependencies include `@getcirrus/space-conformance` workspace, `solid-js`; devDeps TypeScript ^6.0.3, Vite ^8.0.14, Wrangler ^4.94.0. Aliases `space-conformance` source in `vite.config.ts`/`tsconfig.json`.
+- `apps/check/package.json`: private `@gethaven/check` v0.0.0, scripts `dev`, `build`, `preview`, `wrangler:dev`, `deploy`, `check: tsc --noEmit`; no `test` script. Dependencies include `@gethaven/space-conformance` workspace, `solid-js`; devDeps TypeScript ^6.0.3, Vite ^8.0.14, Wrangler ^4.94.0. Aliases `space-conformance` source in `vite.config.ts`/`tsconfig.json`.
 - Files: `.gitignore`, `index.html`, `package.json`, `src/{App.tsx, SpacesConformanceView.tsx, app.css, main.tsx, runner.ts, types.ts, vite-env.d.ts, worker.ts}`, `tsconfig.json`, `vite.config.ts`, `wrangler.jsonc`, no README/tests.
 - `apps/check/wrangler.jsonc:16` routes `check.cirrus.earth`; worker likely serves SPA assets (`worker.ts` inspect).
 - `src/checks/index.ts` (referenced; verify actual path/import) defines checks: identity, server, repo read/write, blobs, firehose, OAuth discovery, account (read/anon/write categories). `runner.ts` executes checks; `types.ts` result types; `src/lib/recent.ts` persists recent runs in `localStorage` (lines ~12-36).
@@ -46,9 +46,9 @@ This plan documents it, adds a shareable/JSON report export, adds basic tests, a
 
 In scope:
 - `apps/check/README.md` (new) and docs page `docs/src/content/docs/operate/verifier.md` or section in monitor/deploy docs + sidebar if new page
-- `apps/check` source: JSON report export/shareable result mechanism, result schema, tests + test script/devDeps if adding Vitest (match workspace version ^4.1.12 or existing test patterns; apps/check is excluded from root test filter if no test script—update root filters? root test filter includes `@getcirrus/*` so adding `test` script makes it run automatically; verify root `test` filter includes @getcirrus/check via `@getcirrus/*` yes but no script currently causes error? Existing root test filter runs `bun run --filter '@getcirrus/*' ... test`; if package lacks test script Bun may skip? Adding `"test": "vitest run"` ensures run. Add vitest devDep matching workspace.)
+- `apps/check` source: JSON report export/shareable result mechanism, result schema, tests + test script/devDeps if adding Vitest (match workspace version ^4.1.12 or existing test patterns; apps/check is excluded from root test filter if no test script—update root filters? root test filter includes `@gethaven/*` so adding `test` script makes it run automatically; verify root `test` filter includes @gethaven/check via `@gethaven/*` yes but no script currently causes error? Existing root test filter runs `bun run --filter '@gethaven/*' ... test`; if package lacks test script Bun may skip? Adding `"test": "vitest run"` ensures run. Add vitest devDep matching workspace.)
 - `apps/check/src` small changes for export/share/report and safe storage; `worker.ts` only if share persistence endpoint added (v1 URL-compressed/local file export avoids backend storage)
-- Optional: published CLI/package for headless anonymous checks (could be new package or extended `apps/check` scripts; scope carefully—if too large, plan can specify a minimal `@getcirrus/check` CLI package or JSON export first and mark CLI as follow-up; user asked directions "尽量全写", include actionable design even if optional)
+- Optional: published CLI/package for headless anonymous checks (could be new package or extended `apps/check` scripts; scope carefully—if too large, plan can specify a minimal `@gethaven/check` CLI package or JSON export first and mark CLI as follow-up; user asked directions "尽量全写", include actionable design even if optional)
 - Docs links from monitor/deploy/README (coordinate 007; add links now if pages exist)
 - Tests for pure runner/report/check modules; rate-limit notes for public write probes
 
@@ -89,7 +89,7 @@ Inspect `apps/check/src/types.ts`, `runner.ts`, `App.tsx`, `lib/recent.ts`:
 ### 4. Optional CI/CLI capability (design and implement if reasonable)
 
 If within reasonable scope, add a small CLI/headless mode that runs **read-only anonymous** checks:
-Option A: extend `packages/space-conformance`-style new published package `@getcirrus/check`? apps/check is private; changing to publishable CLI needs build/config. Better minimal: add `apps/check/src/cli.ts` build output/bin (private app could still have `bin` for repo use?) or extract shared check catalog into a lightweight module/package imported by both SPA and CLI. For a plan for a weaker executor, avoid overcommitting: implement JSON export/share first (Step 2), and if adding CLI:
+Option A: extend `packages/space-conformance`-style new published package `@gethaven/check`? apps/check is private; changing to publishable CLI needs build/config. Better minimal: add `apps/check/src/cli.ts` build output/bin (private app could still have `bin` for repo use?) or extract shared check catalog into a lightweight module/package imported by both SPA and CLI. For a plan for a weaker executor, avoid overcommitting: implement JSON export/share first (Step 2), and if adding CLI:
 - Define a small runtime-agnostic module `packages/check-core` (or reuse pure check functions) with read-only checks using fetch + timeouts, CLI argument target PDS URL/handle/DID, outputs JSON/table, exit non-zero on failed checks; write checks behind explicit `--write` flag and strong warning.
 - Could be a new workspace package `packages/check-cli` or add bin to `apps/check` with build via tsc/tsdown; ensure CI/tests. This adds substantial scope; plan instructs: implement only if time permits and keep read-only subset + tests; otherwise deliver documented design/roadmap in docs/README and mark as follow-up in plan 015. Do not block Step 1-3.
 - CI Action example (`bunx check-cli ...` or curl-less workflow snippet) documented in docs if CLI exists.

@@ -55,8 +55,8 @@ Compare `handleAuthorizePost` (~548-720), which retrieves PAR with `{ consume: f
 |---|---|
 | Install | `bun install` |
 | Build oauth-provider + pds (workspace deps) | `bun run build` |
-| OAuth provider tests | `bun run --filter @getcirrus/oauth-provider test` |
-| PDS tests (for OAuth UI/rendering) | `bun run --filter @getcirrus/pds test:unit` |
+| OAuth provider tests | `bun run --filter @gethaven/oauth-provider test` |
+| PDS tests (for OAuth UI/rendering) | `bun run --filter @gethaven/pds test:unit` |
 | Full test | `bun run test` |
 
 ## Scope
@@ -145,7 +145,7 @@ Add to `client-auth.test.ts`:
 Add to PDS or oauth-provider UI tests:
 7. `renderConsentError` HTML does not include submitted `auth_factor_token` in hidden inputs; still escapes malicious values.
 
-**Verify:** `bun run --filter @getcirrus/oauth-provider test` and PDS relevant tests pass.
+**Verify:** `bun run --filter @gethaven/oauth-provider test` and PDS relevant tests pass.
 
 ## Test plan
 

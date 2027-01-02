@@ -24,4 +24,4 @@ jobs:
       - name: Build
         run: bun run build
       - name: E2E Tests
-        run: bun run --filter @getcirrus/pds test:e2e
+        run: bun run --filter @gethaven/pds test:e2e

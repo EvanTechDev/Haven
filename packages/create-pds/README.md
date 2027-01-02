@@ -1,6 +1,6 @@
 # create-pds
 
-Scaffold a new [AT Protocol](https://atproto.com) Personal Data Server (PDS) on Cloudflare Workers. Creates a Cirrus PDS project.
+Scaffold a new [AT Protocol](https://atproto.com) Personal Data Server (PDS) on Cloudflare Workers. Creates a Haven PDS project.
 
 ## Usage
 
@@ -45,4 +45,4 @@ npm run dev
 
 Your PDS will be running at http://localhost:5173
 
-See the [@getcirrus/pds documentation](https://github.com/ascorbic/cirrus/tree/main/packages/pds) for configuration and deployment instructions.
+See the [@gethaven/pds documentation](https://github.com/ascorbic/cirrus/tree/main/packages/pds) for configuration and deployment instructions.

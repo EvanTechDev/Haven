@@ -13,7 +13,7 @@ import {
 	type ParsedPublicResourceUri,
 } from "@atcute/lexicons/syntax";
 import { createServiceJwt } from "./service-auth";
-import { ScopeMissingError, permissionsFor } from "@getcirrus/oauth-provider";
+import { ScopeMissingError, permissionsFor } from "@gethaven/oauth-provider";
 import { verifyAccessToken, TokenExpiredError } from "./session";
 import { isSessionLive } from "./middleware/auth";
 import { getProvider } from "./oauth";
@@ -391,6 +391,8 @@ export async function handleXrpcProxy(
 	const reqInit: RequestInit = {
 		method: c.req.method,
 		headers: forwardHeaders,
+		redirect: "manual",
+		signal: AbortSignal.timeout(30_000),
 	};
 
 	// Include body for non-GET requests
@@ -399,7 +401,17 @@ export async function handleXrpcProxy(
 	}
 
 	try {
-		return await fetch(targetUrl.toString(), reqInit);
+		const upstream = await fetch(targetUrl.toString(), reqInit);
+		if (upstream.status >= 300 && upstream.status < 400) {
+			return c.json(
+				{
+					error: "UpstreamFailure",
+					message: "Upstream service responded with a redirect",
+				},
+				502,
+			);
+		}
+		return upstream;
 	} catch (err) {
 		console.error("Proxy upstream failed:", err);
 		return c.json(
@@ -471,7 +483,10 @@ async function resolveFeedGenDid(
 	recordUrl.searchParams.set("collection", collection);
 	recordUrl.searchParams.set("rkey", rkey);
 
-	const res = await fetch(recordUrl, { redirect: "manual" });
+	const res = await fetch(recordUrl, {
+		redirect: "manual",
+		signal: AbortSignal.timeout(10_000),
+	});
 	if (res.status >= 300 && res.status < 400) return null;
 	if (!res.ok) return null;
 

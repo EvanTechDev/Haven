@@ -74,7 +74,43 @@ export interface ClientAuthOptions {
 export type RemoteJwks = { keys: Record<string, unknown>[] };
 
 const JWKS_CACHE_TTL_MS = 60 * 60 * 1000;
-const jwksCache = new Map<string, { jwks: RemoteJwks; expires: number }>();
+const JWKS_MAX_STALE_MS = 24 * 60 * 60 * 1000;
+const JWKS_MAX_ENTRIES = 100;
+const JWKS_MAX_BYTES = 64 * 1024;
+const JWKS_FETCH_DEADLINE_MS = 10_000;
+const jwksCache = new Map<
+	string,
+	{ jwks: RemoteJwks; expires: number; fetchedAt: number }
+>();
+
+async function readLimitedText(res: Response, maxBytes: number): Promise<string> {
+	const reader = res.body?.getReader();
+	if (!reader) {
+		if (typeof res.json === "function") {
+			return JSON.stringify(await res.json());
+		}
+		return "";
+	}
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > maxBytes) {
+			await reader.cancel().catch(() => {});
+			throw new Error("response too large");
+		}
+		chunks.push(value);
+	}
+	const out = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		out.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return new TextDecoder().decode(out);
+}
 
 const CLIENT_FETCH_HEADERS = {
 	Accept: "application/json",
@@ -98,22 +134,28 @@ export async function fetchRemoteJwks(
 		);
 	}
 	const cacheKey = jwksUrl.toString();
+	const nowMs = Date.now();
+	for (const [key, entry] of jwksCache) {
+		if (entry.expires <= nowMs) jwksCache.delete(key);
+	}
 	const cached = jwksCache.get(cacheKey);
-	if (cached && cached.expires > Date.now()) return cached.jwks;
+	if (cached && cached.expires > nowMs) return cached.jwks;
 
+	const deadline = Date.now() + JWKS_FETCH_DEADLINE_MS;
 	let lastError: ClientAuthError | undefined;
 	for (let attempt = 0; attempt < 3; attempt++) {
+		if (Date.now() >= deadline) break;
 		if (attempt > 0) {
 			await new Promise((r) => setTimeout(r, attempt * 400));
 		}
+		const remaining = deadline - Date.now();
+		if (remaining <= 0) break;
 		let res: Response;
 		try {
 			res = await fetchFn(cacheKey, {
 				headers: CLIENT_FETCH_HEADERS,
-				// Follow redirects (some hosts redirect Workers
-				// egress differently); final URL is checked below.
-				redirect: "follow",
-				signal: AbortSignal.timeout(5000),
+				redirect: "manual",
+				signal: AbortSignal.timeout(Math.min(5000, remaining)),
 				// Let the Cloudflare edge cache the JWKS (it changes
 				// rarely); ignored outside Workers.
 				cf: { cacheEverything: true, cacheTtl: 300 },
@@ -142,19 +184,13 @@ export async function fetchRemoteJwks(
 		}
 		let text: string;
 		try {
-			text = await res.text();
+			text = await readLimitedText(res, JWKS_MAX_BYTES);
 		} catch {
 			lastError = new ClientAuthError(
 				"Failed to read client JWKS",
 				"invalid_client",
 			);
 			continue;
-		}
-		if (text.length > 64 * 1024) {
-			throw new ClientAuthError(
-				"Client JWKS response too large",
-				"invalid_client",
-			);
 		}
 		let parsed: RemoteJwks;
 		try {
@@ -165,14 +201,21 @@ export async function fetchRemoteJwks(
 		if (!Array.isArray(parsed.keys) || parsed.keys.length === 0) {
 			throw new ClientAuthError("Client JWKS has no keys", "invalid_client");
 		}
+		if (jwksCache.size >= JWKS_MAX_ENTRIES) {
+			const oldest = jwksCache.keys().next().value;
+			if (oldest !== undefined) jwksCache.delete(oldest);
+		}
 		jwksCache.set(cacheKey, {
 			jwks: parsed,
 			expires: Date.now() + JWKS_CACHE_TTL_MS,
+			fetchedAt: Date.now(),
 		});
 		return parsed;
 	}
-	// Refresh failed: fall back to the stale copy if we have one.
-	if (cached) return cached.jwks;
+	// Refresh failed: fall back to a recent stale copy only.
+	if (cached && Date.now() - cached.fetchedAt <= JWKS_MAX_STALE_MS) {
+		return cached.jwks;
+	}
 	throw (
 		lastError ??
 		new ClientAuthError("Failed to fetch client JWKS", "invalid_client")

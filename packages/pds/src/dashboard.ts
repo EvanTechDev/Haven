@@ -7,6 +7,10 @@ export function renderDashboard(config: {
 	version: string;
 	spacesEnabled?: boolean;
 }): string {
-	const configScript = `<script>window.__CIRRUS_CONFIG=${JSON.stringify(config)};</script>`;
+	const serialized = JSON.stringify(config)
+		.replace(/</g, "\\u003c")
+		.replace(/\u2028/g, "\\u2028")
+		.replace(/\u2029/g, "\\u2029");
+	const configScript = `<script>window.__CIRRUS_CONFIG=${serialized};</script>`;
 	return dashboardHtml.replace("</head>", configScript + "\n</head>");
 }

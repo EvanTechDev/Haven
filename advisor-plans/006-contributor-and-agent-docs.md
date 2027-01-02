@@ -79,7 +79,7 @@ If git exists, branch `advisor/006-contributor-and-agent-docs`; do not push/PR. 
 Rewrite the incorrect sections to match reality:
 - "bun workspaces monorepo" (not pnpm); include all packages/apps/docs in layout table/list with one-line descriptions (pds, oauth-provider, create-pds, upgrade-pds, spaces, space-conformance, space-conformance-matrix, apps/check, docs, demos/pds).
 - Setup/run: `bun install`, `bun run build`, `bun run test`, `bun run check`, `bun run typecheck`, `bun run lint`, `bun run format`/`format:check`.
-- Dev workflow: use `bun run --filter @getcirrus/pds dev` or package `bun run --filter`/`cd packages/pds && bun run dev` now that script exists (add script in Step 4); note `dev` is tsdown watch (and if local Worker dev is desired, document actual command from demos/wrangler rather than inventing one). Inspect `demos/pds` and `packages/pds` to give a correct local Worker command if one exists; otherwise state it clearly.
+- Dev workflow: use `bun run --filter @gethaven/pds dev` or package `bun run --filter`/`cd packages/pds && bun run dev` now that script exists (add script in Step 4); note `dev` is tsdown watch (and if local Worker dev is desired, document actual command from demos/wrangler rather than inventing one). Inspect `demos/pds` and `packages/pds` to give a correct local Worker command if one exists; otherwise state it clearly.
 - Replace "Type-check and lint" false description: `bun run check` = package tarball validation (`publint`/`attw` where configured), `bun run typecheck` = TypeScript checks, `bun run lint` = `bun lint`, `bun run format` = `bun fmt`.
 - Formatting: remove Prettier/`.prettierrc`; state `bun fmt` with tabs configured in `bunfig.toml`.
 - Changeset: `bunx changeset` (or `bun run --filter ...`? root no script).
@@ -115,7 +115,7 @@ Do not blindly `sed` all pnpm mentions in docs—inspect each match (`grep -rn "
 
 In `packages/pds/package.json`, add `"dev": "tsdown --watch"` (confirm `tsdown` is available/configured same way as build; match `oauth-provider`/`spaces` scripts and package tsdown config). Ensure root/filters discover it. If pds dev needs build of workspace deps, document running root build once or note.
 
-**Verify:** `bun run --filter @getcirrus/pds dev --help`? Running watch will not exit; instead verify script exists in manifest and run a timeout smoke (`timeout 10 bun run --filter @getcirrus/pds dev` expect watch starts with no config error; if environment lacks node_modules, note and rely on CI/build). Do not leave long-running process.
+**Verify:** `bun run --filter @gethaven/pds dev --help`? Running watch will not exit; instead verify script exists in manifest and run a timeout smoke (`timeout 10 bun run --filter @gethaven/pds dev` expect watch starts with no config error; if environment lacks node_modules, note and rely on CI/build). Do not leave long-running process.
 
 ### 5. Check docs links/references
 

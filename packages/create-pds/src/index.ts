@@ -116,7 +116,7 @@ async function replaceInFile(
 async function getLatestPdsVersion(): Promise<string> {
 	try {
 		const response = await fetch(
-			"https://registry.npmjs.org/@getcirrus/pds/latest",
+			"https://registry.npmjs.org/@gethaven/pds/latest",
 		);
 		if (!response.ok) {
 			throw new Error(`Failed to fetch: ${response.status}`);
@@ -259,9 +259,9 @@ const main = defineCommand({
 
 		// Copy template
 		const spinner = p.spinner();
-		spinner.start("Fetching latest @getcirrus/pds version...");
+		spinner.start("Fetching latest @gethaven/pds version...");
 		const pdsVersion = await getLatestPdsVersion();
-		spinner.stop(`Using @getcirrus/pds ${pdsVersion}`);
+		spinner.stop(`Using @gethaven/pds ${pdsVersion}`);
 
 		spinner.start("Copying template...");
 

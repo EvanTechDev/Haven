@@ -1,9 +1,9 @@
 ---
-title: How Cirrus is built
+title: How Haven is built
 description: The Worker, the Durable Object, and R2 — what each component does and why the stack looks this way.
 ---
 
-By default, Cirrus runs as a single Cloudflare Worker backed by a Durable Object and an R2 bucket. Experimental multi-tenant mode adds a tenant-directory Durable Object and one account Durable Object per DID.
+By default, Haven runs as a single Cloudflare Worker backed by a Durable Object and an R2 bucket. Experimental multi-tenant mode adds a tenant-directory Durable Object and one account Durable Object per DID.
 
 ## The components
 
@@ -42,10 +42,10 @@ Blobs need cheap, large, content-addressed storage. R2 is built for exactly that
 - **It does not store sessions.** Session JWTs are signed and verified statelessly. No server-side session table.
 - **It does not run cron jobs.** All state changes are triggered by incoming requests.
 
-## What sits outside Cirrus
+## What sits outside Haven
 
-- **The Bluesky AppView (`api.bsky.app`)** serves social reads. Cirrus proxies any unknown XRPC method to it using a service JWT signed by the account.
-- **A relay** (Bluesky operates one) subscribes to the firehose and aggregates it with other PDSes. Cirrus does not need to know about specific relays — any relay can subscribe to `com.atproto.sync.subscribeRepos`.
+- **The Bluesky AppView (`api.bsky.app`)** serves social reads. Haven proxies any unknown XRPC method to it using a service JWT signed by the account.
+- **A relay** (Bluesky operates one) subscribes to the firehose and aggregates it with other PDSes. Haven does not need to know about specific relays — any relay can subscribe to `com.atproto.sync.subscribeRepos`.
 - **The PLC directory (`plc.directory`)** stores `did:plc` documents. Identity operations on a `did:plc` account write to PLC, not to the PDS.
 
 ## The repository on disk
@@ -62,10 +62,10 @@ The repository is recovered from the block store on every cold start. The Durabl
 
 ## What about cold starts
 
-Cloudflare Workers and Durable Objects both cold-start. For Cirrus the practical effect is a single-digit-millisecond delay on the first request after idle. This is invisible to the Bluesky app and to the firehose subscriber, which both reconnect transparently.
+Cloudflare Workers and Durable Objects both cold-start. For Haven the practical effect is a single-digit-millisecond delay on the first request after idle. This is invisible to the Bluesky app and to the firehose subscriber, which both reconnect transparently.
 
 ## What this stack does not handle
 
 - **Disaster recovery between Cloudflare regions.** Durable Objects are single-region. If Cloudflare loses the region, the account is unavailable until the region recovers. The signing key (held by the account owner, not by Cloudflare) and the latest CAR export are the recovery floor.
-- **Multi-tenant accounts.** One Cirrus deploy serves one DID.
+- **Multi-tenant accounts.** One Haven deploy serves one DID.
 - **Long-running background tasks.** Workers and Durable Objects are request-driven. There are no nightly jobs.

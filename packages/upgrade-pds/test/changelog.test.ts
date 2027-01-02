@@ -10,7 +10,7 @@ import {
 } from "../src/changelog.js";
 import { requestUrl } from "./helpers.js";
 
-const CHANGELOG = `# @getcirrus/pds
+const CHANGELOG = `# @gethaven/pds
 
 ## 0.19.0
 
@@ -26,7 +26,7 @@ const CHANGELOG = `# @getcirrus/pds
 ### Patch Changes
 
 - Updated dependencies [[\`5762e22\`](https://github.com/ascorbic/cirrus/commit/5762e22a)]:
-  - @getcirrus/oauth-provider@0.6.0
+  - @gethaven/oauth-provider@0.6.0
 
 ## 0.19.0-next.1
 
@@ -128,7 +128,7 @@ describe("entriesBetween", () => {
 		).toEqual(["0.18.0", "0.18.0", "0.17.1"]);
 	});
 
-	it("reads the published @getcirrus/pds changelog", async () => {
+	it("reads the published @gethaven/pds changelog", async () => {
 		const published = await readFile(
 			new URL("../../pds/CHANGELOG.md", import.meta.url),
 			"utf8",
@@ -174,7 +174,7 @@ describe("fetchChangelogRange", () => {
 
 		const entries = await fetchChangelogRange(
 			repository,
-			"@getcirrus/pds",
+			"@gethaven/pds",
 			"0.18.0",
 			"0.19.0",
 			fetcher,
@@ -188,7 +188,7 @@ describe("fetchChangelogRange", () => {
 				body: expect.stringContaining("Add spaces."),
 				occurrences: [
 					{
-						packageName: "@getcirrus/pds",
+						packageName: "@gethaven/pds",
 						version: "0.19.0",
 						category: "minor",
 						source: "[#219](https://github.com/ascorbic/cirrus/pull/219)",
@@ -202,13 +202,13 @@ describe("fetchChangelogRange", () => {
 		await expect(
 			fetchChangelogRange(
 				repository,
-				"@getcirrus/pds",
+				"@gethaven/pds",
 				"0.18.0",
 				"0.19.0",
 				async () => new Response("", { status: 404, statusText: "Not Found" }),
 			),
 		).rejects.toThrow(
-			"GitHub could not fetch ascorbic/cirrus/packages/pds/CHANGELOG.md at @getcirrus/pds@0.19.0 (404 Not Found).",
+			"GitHub could not fetch ascorbic/cirrus/packages/pds/CHANGELOG.md at @gethaven/pds@0.19.0 (404 Not Found).",
 		);
 	});
 });
@@ -223,19 +223,19 @@ describe("deduplicateChangelog", () => {
 
 		expect(
 			deduplicateChangelog([
-				{ body: "Shared change.", occurrence: occurrence("@getcirrus/pds") },
-				{ body: "Other change.", occurrence: occurrence("@getcirrus/pds") },
-				{ body: "Shared change.", occurrence: occurrence("@getcirrus/spaces") },
+				{ body: "Shared change.", occurrence: occurrence("@gethaven/pds") },
+				{ body: "Other change.", occurrence: occurrence("@gethaven/pds") },
+				{ body: "Shared change.", occurrence: occurrence("@gethaven/spaces") },
 			]),
 		).toEqual([
 			{
 				body: "Shared change.",
 				occurrences: [
-					occurrence("@getcirrus/pds"),
-					occurrence("@getcirrus/spaces"),
+					occurrence("@gethaven/pds"),
+					occurrence("@gethaven/spaces"),
 				],
 			},
-			{ body: "Other change.", occurrences: [occurrence("@getcirrus/pds")] },
+			{ body: "Other change.", occurrences: [occurrence("@gethaven/pds")] },
 		]);
 	});
 });

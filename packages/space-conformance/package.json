@@ -1,5 +1,5 @@
 {
-	"name": "@getcirrus/space-conformance",
+	"name": "@gethaven/space-conformance",
 	"version": "0.2.0",
 	"description": "Black-box conformance suite for atproto spaces implementations (beta)",
 	"type": "module",
@@ -29,10 +29,10 @@
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/ascorbic/cirrus.git",
+		"url": "git+https://github.com/EvanTechDev/Haven.git",
 		"directory": "packages/space-conformance"
 	},
-	"homepage": "https://github.com/ascorbic/cirrus",
+	"homepage": "https://github.com/EvanTechDev/Haven",
 	"keywords": [
 		"atproto",
 		"spaces",

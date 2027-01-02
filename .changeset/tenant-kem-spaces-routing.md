@@ -1,6 +1,6 @@
 ---
-"@getcirrus/pds": patch
-"@getcirrus/spaces": patch
+"@gethaven/pds": patch
+"@gethaven/spaces": patch
 ---
 
 Multi-tenant PDS: new did:plc accounts publish `#atproto_kem` in their

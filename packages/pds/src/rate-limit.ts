@@ -32,6 +32,11 @@ export const RATE_LIMITS: Record<string, RateLimitRule> = {
 	uploadBlob: { limit: 240, windowMs: 5 * 60_000 },
 	space: { limit: 1200, windowMs: 5 * 60_000 },
 	admin: { limit: 120, windowMs: 5 * 60_000 },
+	requestPasswordReset: { limit: 10, windowMs: 5 * 60_000 },
+	reserveKey: { limit: 30, windowMs: 5 * 60_000 },
+	inviteCodes: { limit: 20, windowMs: 60 * 60_000 },
+	importRepo: { limit: 10, windowMs: 60 * 60_000 },
+	repoWrite: { limit: 600, windowMs: 5 * 60_000 },
 	// Short XXXXX-XXXXX codes (~49.5 bits): verification attempts.
 	codeVerify: { limit: 20, windowMs: 5 * 60_000 },
 };
@@ -50,9 +55,37 @@ export function rateLimitBucket(path: string): string | null {
 		path === "/account/confirm-email"
 	)
 		return "codeVerify";
-	if (path === "/admin/accounts/create" || path === "/admin/accounts/migrate")
+	if (path.endsWith("/com.atproto.server.requestPasswordReset"))
+		return "requestPasswordReset";
+	if (
+		path.endsWith("/com.atproto.server.reserveSigningKey") ||
+		path.endsWith("/com.atproto.server.reserveKemKey")
+	)
+		return "reserveKey";
+	if (
+		path.endsWith("/com.atproto.server.createInviteCode") ||
+		path.endsWith("/com.atproto.server.createInviteCodes")
+	)
+		return "inviteCodes";
+	if (path.endsWith("/com.atproto.repo.importRepo")) return "importRepo";
+	if (
+		path.endsWith("/com.atproto.repo.createRecord") ||
+		path.endsWith("/com.atproto.repo.putRecord") ||
+		path.endsWith("/com.atproto.repo.deleteRecord") ||
+		path.endsWith("/com.atproto.repo.applyWrites")
+	)
+		return "repoWrite";
+	if (
+		path === "/admin/accounts/create" ||
+		path === "/admin/accounts/migrate"
+	)
 		return "adminCreate";
-	if (path.startsWith("/admin/")) return "admin";
+	if (
+		path.startsWith("/admin/") ||
+		path.startsWith("/xrpc/com.atproto.admin.") ||
+		path.startsWith("/xrpc/internal.pds.")
+	)
+		return "admin";
 	if (path === "/oauth/authorize") return "oauthAuthorize";
 	if (path === "/oauth/token") return "oauthToken";
 	if (path === "/oauth/par") return "oauthPar";

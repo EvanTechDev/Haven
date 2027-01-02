@@ -3,7 +3,7 @@ title: Admin dashboard
 description: Use the built-in /admin web console to inspect status and manage a multi-tenant PDS.
 ---
 
-Cirrus serves a built-in operator console at `/admin` from the same Worker as your PDS. No separate deployment is required.
+Haven serves a built-in operator console at `/admin` from the same Worker as your PDS. No separate deployment is required.
 
 ## Access and security model
 

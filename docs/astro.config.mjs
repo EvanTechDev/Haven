@@ -8,7 +8,7 @@ export default defineConfig({
 
 	integrations: [
 		starlight({
-			title: "Cirrus",
+			title: "Haven",
 			description:
 				"The lightest PDS in the Atmosphere. A single-user AT Protocol Personal Data Server that runs on a Cloudflare Worker.",
 			logo: {
@@ -43,7 +43,7 @@ export default defineConfig({
 							label: "The AT Protocol in 5 minutes",
 							slug: "concepts/atproto",
 						},
-						{ label: "How Cirrus is built", slug: "concepts/architecture" },
+						{ label: "How Haven is built", slug: "concepts/architecture" },
 						{
 							label: "Identity and your signing key",
 							slug: "concepts/identity",

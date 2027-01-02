@@ -1127,7 +1127,7 @@ export function renderConsentUI(options: ConsentUIOptions): string {
 			color: #f87171;
 		}
 	
-/* --- Cirrus modern UI overrides --- */
+/* --- Haven modern UI overrides --- */
 :root { color-scheme: light dark; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: radial-gradient(900px 480px at 50% -10%, rgba(99,102,241,.18), transparent 60%), #f4f4f5 !important; color: #09090b !important; -webkit-font-smoothing: antialiased; }
@@ -1325,7 +1325,7 @@ export function renderErrorPage(
 			font-size: 12px;
 		}
 	
-/* --- Cirrus modern UI overrides --- */
+/* --- Haven modern UI overrides --- */
 :root { color-scheme: light dark; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: radial-gradient(900px 480px at 50% -10%, rgba(99,102,241,.18), transparent 60%), #f4f4f5 !important; color: #09090b !important; -webkit-font-smoothing: antialiased; }

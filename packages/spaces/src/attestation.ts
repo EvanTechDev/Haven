@@ -19,6 +19,32 @@ import type { CheckReplay } from "./auth.js";
 
 /** Upper bound for each outbound metadata/JWKS fetch. */
 const FETCH_TIMEOUT_MS = 5000;
+const MAX_JSON_BYTES = 64 * 1024;
+const MAX_ATTESTATION_LIFETIME_SEC = 600;
+
+async function readLimitedJson(res: Response): Promise<unknown> {
+	const reader = res.body?.getReader();
+	if (!reader) throw new Error("empty response");
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > MAX_JSON_BYTES) {
+			await reader.cancel().catch(() => {});
+			throw new Error("response too large");
+		}
+		chunks.push(value);
+	}
+	const out = new Uint8Array(total);
+	let offset = 0;
+	for (const chunk of chunks) {
+		out.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return JSON.parse(new TextDecoder().decode(out));
+}
 
 export interface VerifyAttestationOpts {
 	/** Expected audience: `spaceHostAud(authorityDid)`. */
@@ -98,7 +124,7 @@ export async function verifyClientAttestation(
 		if (!res.ok) {
 			throw new Error(`fetch of ${url} returned ${res.status}`);
 		}
-		return res.json();
+		return readLimitedJson(res);
 	};
 
 	let metadata: { jwks?: unknown; jwks_uri?: string };
@@ -157,10 +183,26 @@ export async function verifyClientAttestation(
 		throw invalid(err);
 	}
 
+	const nowSec = Math.floor(Date.now() / 1000);
+	const exp = Number(parsed.payload.exp);
+	const iat = Number(parsed.payload.iat);
+	if (
+		!Number.isFinite(exp) ||
+		exp > nowSec + MAX_ATTESTATION_LIFETIME_SEC + 5 ||
+		!Number.isFinite(iat) ||
+		iat > nowSec + 5 ||
+		iat < nowSec - MAX_ATTESTATION_LIFETIME_SEC - 5
+	) {
+		throw new SpaceError(
+			"InvalidClientAttestation",
+			"Client attestation is not short-lived",
+		);
+	}
+	const replayExp = Math.min(exp, nowSec + MAX_ATTESTATION_LIFETIME_SEC + 5);
 	const fresh = await opts.checkReplay(
 		"attestation",
 		`${clientId}:${parsed.payload.jti}`,
-		parsed.payload.exp,
+		replayExp,
 	);
 	if (!fresh) {
 		throw new SpaceError(

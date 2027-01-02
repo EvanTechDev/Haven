@@ -1,7 +1,8 @@
 <div align="center">
     <h1>☁️</h1>
-    <h1><samp>CIRRUS</samp></h1>
+    <h1><samp>HAVEN</samp></h1>
 		<p><em>The lightest PDS in the Atmosphere</em></p>
+		<p>A project powered by <a href="https://github.com/ascorbic/cirrus">Cirrus</a>.</p>
 </div>
 
 A [AT Protocol](https://atproto.com) Personal Data Server (PDS) that runs on a Cloudflare Worker. Single-user is the default; invite-managed multi-tenant hosting is available as an experimental opt-in.
@@ -50,13 +51,13 @@ Once your domain is active in Cloudflare, you can proceed with the setup wizard.
 
 | Package                                                   | Description                                                                            |
 | --------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| [`@getcirrus/pds`](./packages/pds/)                       | The PDS implementation – handles repository operations, federation, OAuth, admin console, and the CLI |
-| [`@getcirrus/oauth-provider`](./packages/oauth-provider/) | OAuth 2.1 provider for "Login with Bluesky"                                            |
-| [`@getcirrus/spaces`](./packages/spaces/)                 | Atproto Spaces engine (beta) for Cloudflare Workers                                     |
-| [`@getcirrus/space-conformance`](./packages/space-conformance/) | Black-box conformance suite and CLI for Spaces implementations                   |
+| [`@gethaven/pds`](./packages/pds/)                       | The PDS implementation – handles repository operations, federation, OAuth, admin console, and the CLI |
+| [`@gethaven/oauth-provider`](./packages/oauth-provider/) | OAuth 2.1 provider for "Login with Bluesky"                                            |
+| [`@gethaven/spaces`](./packages/spaces/)                 | Atproto Spaces engine (beta) for Cloudflare Workers                                     |
+| [`@gethaven/space-conformance`](./packages/space-conformance/) | Black-box conformance suite and CLI for Spaces implementations                   |
 | [`create-pds`](./packages/create-pds/)                    | Scaffolding CLI to create new PDS projects                                             |
-| [`upgrade-pds`](./packages/upgrade-pds/)                  | Upgrade CLI for existing Cirrus projects                                               |
-| [`@getcirrus/check`](./apps/check/)                       | Web-based PDS verifier deployed at check.cirrus.earth                                  |
+| [`upgrade-pds`](./packages/upgrade-pds/)                  | Upgrade CLI for existing Haven projects                                               |
+| [`@gethaven/check`](./apps/check/)                       | Web-based PDS verifier deployed at check.cirrus.earth                                  |
 
 ## Status
 

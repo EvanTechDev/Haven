@@ -27,7 +27,7 @@ The monorepo carries duplicate major versions that increase Worker bundle size a
 
 - `packages/spaces/package.json:29` `"jose": "^5.2.0"`; uses `createLocalJWKSet`/`jwtVerify` in `packages/spaces/src/attestation.ts:15` (APIs exist in jose 6; verify).
 - `packages/pds/package.json:46` `jose ^6.1.3`; `packages/oauth-provider/package.json:32` `jose ^6.1.3`.
-- `packages/pds/vitest.config.ts:6-17,36-46` custom resolver plugin for jose@5 browser build; stale comment says `@atproto/space` depends on jose@5. `bun.lock` shows `@getcirrus/spaces/jose` 5.10.0 alongside root jose 6.1.3; `@atproto/jwk-jose` appears to pull jose 5.
+- `packages/pds/vitest.config.ts:6-17,36-46` custom resolver plugin for jose@5 browser build; stale comment says `@atproto/space` depends on jose@5. `bun.lock` shows `@gethaven/spaces/jose` 5.10.0 alongside root jose 6.1.3; `@atproto/jwk-jose` appears to pull jose 5.
 - `packages/pds/package.json` dependencies: `@atproto/crypto ^0.4.5`, `lex-cbor ^0.0.3`, `lex-data ^0.0.3`, `lex-json ^0.0.11`, `repo ^0.8.12`; devDeps include `@atproto/api ^0.18.9`, `@atproto/space ^0.1.0`.
 - `packages/spaces/package.json` dependencies include `@atproto/crypto ^0.5.9`, `lex-cbor ^0.1.11`, `lex-data ^0.1.11`, `lex-json ^0.1.11`, `@atproto/space ^0.1.0`; devDeps `@atproto/jwk-jose ^0.2.1`.
 - `packages/oauth-provider/package.json` devDeps `@atproto/crypto ^0.4.5`, `@atproto/repo ^0.8.12`, `@cloudflare/workers-types ^4.20251225.0`.
@@ -42,9 +42,9 @@ The monorepo carries duplicate major versions that increase Worker bundle size a
 | Install/update lock | `bun install` (after manifest edits; `bun update <pkg>` as needed) |
 | Build all | `bun run build` |
 | All tests | `bun run test` |
-| PDS e2e/unit | `bun run --filter @getcirrus/pds test` / `bun run --filter @getcirrus/pds test:e2e` |
-| Spaces tests | `bun run --filter @getcirrus/spaces test` |
-| OAuth tests | `bun run --filter @getcirrus/oauth-provider test` |
+| PDS e2e/unit | `bun run --filter @gethaven/pds test` / `bun run --filter @gethaven/pds test:e2e` |
+| Spaces tests | `bun run --filter @gethaven/spaces test` |
+| OAuth tests | `bun run --filter @gethaven/oauth-provider test` |
 | Typecheck/lint/format/knip | `bun run typecheck`, `bun run lint`, `bun run format:check`, `bun run knip` |
 
 ## Scope
@@ -84,7 +84,7 @@ First determine the current compatible set from `bun.lock`/npm packages already 
 - Run full PDS unit, CLI, e2e plus Spaces/OAuth tests and build. Pay special attention to CAR export/import, blob refs, record validation, migration tests, conformance (`packages/pds/test/conformance.test.ts`, `blob-ref-normalization`, `blobs`, `migration`, `spaces`).
 - If upgrade reveals fundamental breaking changes or requires large rewrites, STOP and report the incompatible matrix instead of forcing partial upgrades. It is acceptable to land only `jose` (Step 1) + toolchain alignment if `@atproto` needs a separate project.
 
-**Verify:** lock has a single resolved version per `@atproto/*` package used across workspace (or clearly documented unavoidable duplicates); `bun run build`, `bun run test`, `bun run --filter @getcirrus/pds test:e2e` pass.
+**Verify:** lock has a single resolved version per `@atproto/*` package used across workspace (or clearly documented unavoidable duplicates); `bun run build`, `bun run test`, `bun run --filter @gethaven/pds test:e2e` pass.
 
 ### 3. Reduce toolchain drift
 

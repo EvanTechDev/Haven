@@ -9,7 +9,7 @@ const plan: UpgradePlan = {
 	tag: "latest",
 	dependencies: [
 		{
-			name: "@getcirrus/pds",
+			name: "@gethaven/pds",
 			section: "dependencies",
 			from: "^0.18.0",
 			to: "^0.19.0",

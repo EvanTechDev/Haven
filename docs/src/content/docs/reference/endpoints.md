@@ -1,19 +1,19 @@
 ---
 title: Implemented endpoints
-description: Every XRPC method Cirrus implements directly, grouped by namespace. Unimplemented methods are proxied to the Bluesky AppView.
+description: Every XRPC method Haven implements directly, grouped by namespace. Unimplemented methods are proxied to the Bluesky AppView.
 ---
 
-Cirrus implements the XRPC methods required to run a single-user or invite-managed multi-tenant PDS. Methods outside that scope are proxied to the Bluesky AppView using a service JWT signed by the account. In multi-tenant mode, `createAccount` is the public invite-gated route and the admin dashboard/CLI cover account management.
+Haven implements the XRPC methods required to run a single-user or invite-managed multi-tenant PDS. Methods outside that scope are proxied to the Bluesky AppView using a service JWT signed by the account. In multi-tenant mode, `createAccount` is the public invite-gated route and the admin dashboard/CLI cover account management.
 
 ## What "implemented" means
 
-A method appears here if Cirrus serves it directly from its own code. The proxied methods (most `app.bsky.*` reads) reach the same endpoints they would for an account on `bsky.social`; the Worker forwards the request and returns the response.
+A method appears here if Haven serves it directly from its own code. The proxied methods (most `app.bsky.*` reads) reach the same endpoints they would for an account on `bsky.social`; the Worker forwards the request and returns the response.
 
 The status column uses:
 
 - ✅ — implemented and exercised in production.
 - 🟡 — implemented as a stub (returns a sensible default but does not do real work).
-- ❌ — not implemented locally. The Worker falls through to the auto-proxy and forwards to the AppView, which will usually reject the call. Cirrus does not return 501.
+- ❌ — not implemented locally. The Worker falls through to the auto-proxy and forwards to the AppView, which will usually reject the call. Haven does not return 501.
 
 ## com.atproto.repo
 
@@ -75,7 +75,7 @@ Server-level metadata and session management.
 | `createAccount`                                                | ✅     | Multi-tenant: invite-gated, requires DNS TXT verification before activation/session. Single-user returns 501. |
 | `deleteAccount`                                                | ✅     | Full password session + password confirmation; wipes repo, blobs, sessions and tenant data.                   |
 
-Email delivery-related endpoints (`requestEmailUpdate`, `requestEmailConfirmation`, `updateEmail`) are stubs/local-only; email sending is not part of Cirrus. Account invites and administration use the `/admin/*` API, the admin dashboard at `/admin`, and `pds admin ...`.
+Email delivery-related endpoints (`requestEmailUpdate`, `requestEmailConfirmation`, `updateEmail`) are stubs/local-only; email sending is not part of Haven. Account invites and administration use the `/admin/*` API, the admin dashboard at `/admin`, and `pds admin ...`.
 
 ## com.atproto.identity
 
@@ -109,13 +109,13 @@ Everything else under `app.bsky.*` (feeds, profiles, notifications, search) is p
 
 ## Auto-proxy behaviour
 
-For any XRPC method not in the lists above, Cirrus:
+For any XRPC method not in the lists above, Haven:
 
 1. Mints a service JWT with the account DID as the issuer, `did:web:api.bsky.app` as the audience, and the called method's NSID as the `lxm` claim.
 2. Forwards the request to `https://api.bsky.app` with `Authorization: Bearer <service-jwt>`.
 3. Returns the AppView's response unmodified.
 
-This is what makes the Bluesky app work end-to-end against a Cirrus PDS without Cirrus needing to implement social-graph queries.
+This is what makes the Bluesky app work end-to-end against a Haven PDS without Haven needing to implement social-graph queries.
 
 ## OAuth surface
 

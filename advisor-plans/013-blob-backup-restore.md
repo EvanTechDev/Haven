@@ -38,10 +38,10 @@ This plan adds a manual CLI backup/restore (repo CAR + blobs + manifest with ver
 | Purpose | Command |
 |---|---|
 | Install | `bun install` |
-| Build PDS | `bun run --filter @getcirrus/pds build` |
-| Unit tests | `bun run --filter @getcirrus/pds test:unit` |
-| CLI tests | `bun run --filter @getcirrus/pds test:cli` |
-| e2e | `bun run --filter @getcirrus/pds test:e2e` |
+| Build PDS | `bun run --filter @gethaven/pds build` |
+| Unit tests | `bun run --filter @gethaven/pds test:unit` |
+| CLI tests | `bun run --filter @gethaven/pds test:cli` |
+| e2e | `bun run --filter @gethaven/pds test:e2e` |
 
 ## Scope
 

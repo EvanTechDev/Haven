@@ -46,7 +46,7 @@ Tests: `packages/pds/test/spaces.test.ts`, `packages/pds/test/spaces-adapter.tes
 |---|---|
 | Install | `bun install` |
 | Build workspace | `bun run build` |
-| Spaces/PDS tests | `bun run --filter @getcirrus/pds test:unit` |
+| Spaces/PDS tests | `bun run --filter @gethaven/pds test:unit` |
 | Targeted | `cd packages/pds && bunx vitest run test/spaces.test.ts test/spaces-adapter.test.ts` |
 
 ## Scope
@@ -98,7 +98,7 @@ Locate existing Spaces host auth/admin tests in `packages/pds/test/spaces.test.t
 
 Follow existing test setup; do not spin up real network. If session revocation test requires `setAuthAccountDOGetter` registration (production index registers it), make sure test harness initializes it via importing the worker entry/module as other tests do. If that's hard, add unit test around a small extracted helper that checks liveness using a mock DO getter. Prefer integration coverage.
 
-**Verify:** targeted tests + `bun run --filter @getcirrus/pds test:unit`.
+**Verify:** targeted tests + `bun run --filter @gethaven/pds test:unit`.
 
 ### 4. Format/typecheck
 

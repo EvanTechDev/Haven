@@ -1,5 +1,5 @@
 ---
-"@getcirrus/pds": patch
+"@gethaven/pds": patch
 ---
 
 Multi-tenant OAuth login now works before a tenant is known: client

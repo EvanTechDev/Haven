@@ -92,7 +92,7 @@ export const backupCommand = defineCommand({
 		const tempDir = await mkdtemp(join(dirname(finalDir), ".pds-backup-"));
 		const client = new PDSClient(baseUrl, config.AUTH_TOKEN);
 		try {
-			console.log(pc.bold("Cirrus PDS backup"));
+			console.log(pc.bold("Haven PDS backup"));
 			console.log(`  source: ${baseUrl}`);
 			console.log(`  did:    ${did}`);
 

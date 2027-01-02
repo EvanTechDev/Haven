@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	InMemoryOAuthStorage,
 	type TokenData,
-} from "@getcirrus/oauth-provider";
+} from "@gethaven/oauth-provider";
 import { env, runInDurableObject } from "./helpers";
 import { TenantDirectoryDurableObject } from "../src/tenant-directory";
 import { getProvider } from "../src/oauth";

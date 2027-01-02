@@ -55,7 +55,7 @@ Existing tests: `packages/pds/test/tenant-features.test.ts` and `packages/pds/te
 |---|---|
 | Install | `bun install` |
 | Build workspace | `bun run build` |
-| PDS unit tests | `bun run --filter @getcirrus/pds test:unit` |
+| PDS unit tests | `bun run --filter @gethaven/pds test:unit` |
 | Targeted tests | `cd packages/pds && bunx vitest run test/tenant-features.test.ts test/tenant-isolation.test.ts` |
 
 ## Scope

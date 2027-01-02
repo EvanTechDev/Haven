@@ -1,5 +1,5 @@
 ---
-"@getcirrus/pds": patch
+"@gethaven/pds": patch
 "create-pds": patch
 "upgrade-pds": patch
 ---

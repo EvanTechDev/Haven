@@ -69,7 +69,7 @@ Run from repository root unless noted. Node modules are currently absent; the ex
 | Format check | `bun run format:check` |
 | Workflow YAML check | `bun run workflows:check` (script added by this plan) |
 | Unused exports | `bun run knip` |
-| PDS e2e | `bun run --filter @getcirrus/pds test:e2e` |
+| PDS e2e | `bun run --filter @gethaven/pds test:e2e` |
 
 ## Scope
 
@@ -139,10 +139,10 @@ Suggested scripts (adapt to each package's actual tooling and existing root `bun
 Update root `"typecheck"` to run all packages:
 
 ```json
-"typecheck": "bun run --filter '@getcirrus/*' --filter 'create-pds' --filter 'upgrade-pds' typecheck"
+"typecheck": "bun run --filter '@gethaven/*' --filter 'create-pds' --filter 'upgrade-pds' typecheck"
 ```
 
-Include `apps/check` explicitly if the filter does not cover it (the `@getcirrus/*` filter does include `@getcirrus/check`, but verify the package name/script).
+Include `apps/check` explicitly if the filter does not cover it (the `@gethaven/*` filter does include `@gethaven/check`, but verify the package name/script).
 
 **Verify:** `bun run typecheck` exits 0. If errors appear:
 - Fix mechanical type errors in tests/source that do not change runtime behavior; run the affected package tests.
@@ -172,7 +172,7 @@ Keep existing `Check`, `Test`, and `Knip` steps. Confirm generated files are not
 
 Open `packages/pds/e2e/export.e2e.ts`. Remove `describe.skip` and the stale TODO around the test. Compare its expectations with `packages/pds/src/xrpc/sync.ts` `getLatestCommit` and other enabled sync e2e tests. If it needs fixture setup already used by neighboring tests, reuse that; if it fails because the endpoint response differs, fix the test expectation to match the implemented endpoint (do not change the endpoint in this plan). If the test requires a live external service or cannot run locally, STOP and report why rather than deleting coverage.
 
-**Verify:** `bun run --filter @getcirrus/pds test:e2e` passes (or the specific file: `bunx vitest run --config packages/pds/vitest.config.e2e.ts packages/pds/e2e/export.e2e.ts` adapted to package cwd).
+**Verify:** `bun run --filter @gethaven/pds test:e2e` passes (or the specific file: `bunx vitest run --config packages/pds/vitest.config.e2e.ts packages/pds/e2e/export.e2e.ts` adapted to package cwd).
 
 ### 6. Add tests for the workflow YAML check
 
@@ -182,7 +182,7 @@ If `scripts/check-workflows.ts` is a standalone script, add a small unit test un
 
 - Regression coverage for the security/CI mechanics is inherently command-based plus one unit test for the workflow script.
 - Enable `export.e2e.ts` `getLatestCommit` coverage (Step 5).
-- Existing test suites remain green: `bun run --filter @getcirrus/pds test:unit`, `bun run --filter '@getcirrus/oauth-provider' test`, `bun run --filter '@getcirrus/spaces' test`, etc., via `bun run test`.
+- Existing test suites remain green: `bun run --filter @gethaven/pds test:unit`, `bun run --filter '@gethaven/oauth-provider' test`, `bun run --filter '@gethaven/spaces' test`, etc., via `bun run test`.
 
 ## Done criteria
 
@@ -204,6 +204,6 @@ If `scripts/check-workflows.ts` is a standalone script, add a small unit test un
 ## Maintenance notes
 
 - Keep `workflows:check` in CI so future workflow edits fail fast.
-- When adding a new package, add its `typecheck` script and make sure root filters include it. Prefer explicit filters if the package is not under `@getcirrus/*`/the existing CLI list.
+- When adding a new package, add its `typecheck` script and make sure root filters include it. Prefer explicit filters if the package is not under `@gethaven/*`/the existing CLI list.
 - Do not fold `publint`/`attw` into `typecheck`; they serve different purposes (package tarball validation vs types).
 - If `tsconfig` includes tests and causes `tsdown` dts build to pick up tests, use a separate `tsconfig.typecheck.json` instead of expanding the build tsconfig.

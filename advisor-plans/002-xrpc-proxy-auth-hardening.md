@@ -56,7 +56,7 @@ Note `isSessionLive` is exported from `packages/pds/src/middleware/auth.ts` (lin
 auth?.method === "app-password" && !!auth.scope && !LEGACY_FULL_TRUST_SCOPES.has(auth.scope)
 ```
 
-where `LEGACY_FULL_TRUST_SCOPES = new Set(["com.atproto.access"])`. Session access tokens carry `jti`, `sid`, `sub`, `scope`, optional `apf`. `permissionsFor(scope)` is from `@getcirrus/oauth-provider`; DPoP branch (~232-237) already does:
+where `LEGACY_FULL_TRUST_SCOPES = new Set(["com.atproto.access"])`. Session access tokens carry `jti`, `sid`, `sub`, `scope`, optional `apf`. `permissionsFor(scope)` is from `@gethaven/oauth-provider`; DPoP branch (~232-237) already does:
 
 ```ts
 const permissions = permissionsFor(tokenData.scope);
@@ -74,9 +74,9 @@ Existing tests: `packages/pds/test/proxy.test.ts` covers proxy routing/headers/g
 | Purpose | Command |
 |---|---|
 | Install | `bun install` |
-| Build PDS | `bun run --filter @getcirrus/pds build` (or root `bun run build` if workspace deps need build) |
-| Proxy tests | `bun run --filter @getcirrus/pds test:unit -- test/proxy.test.ts` (or `cd packages/pds && bunx vitest run test/proxy.test.ts`) |
-| PDS unit tests | `bun run --filter @getcirrus/pds test:unit` |
+| Build PDS | `bun run --filter @gethaven/pds build` (or root `bun run build` if workspace deps need build) |
+| Proxy tests | `bun run --filter @gethaven/pds test:unit -- test/proxy.test.ts` (or `cd packages/pds && bunx vitest run test/proxy.test.ts`) |
+| PDS unit tests | `bun run --filter @gethaven/pds test:unit` |
 | Full test | `bun run test` |
 
 ## Scope
@@ -136,7 +136,7 @@ Add tests:
 
 If session tests require Cloudflare Workers test pool setup, follow the existing `proxy.test.ts` describe/imports rather than creating a new pattern.
 
-**Verify:** `cd packages/pds && bunx vitest run test/proxy.test.ts` passes; then `bun run --filter @getcirrus/pds test:unit`.
+**Verify:** `cd packages/pds && bunx vitest run test/proxy.test.ts` passes; then `bun run --filter @gethaven/pds test:unit`.
 
 ### 4. Format and typecheck
 

@@ -1,7 +1,7 @@
 ---
-"@getcirrus/pds": patch
-"@getcirrus/oauth-provider": patch
-"@getcirrus/spaces": patch
+"@gethaven/pds": patch
+"@gethaven/oauth-provider": patch
+"@gethaven/spaces": patch
 ---
 
 Upgrade the `@atcute` protocol libraries to their current major versions (`@atcute/lexicons` 3, `@atcute/atproto` and `@atcute/bluesky` 5, `@atcute/client` 6, `@atcute/crypto`, `@atcute/identity`, `@atcute/identity-resolver` and `@atcute/repo` 3, `@atcute/lexicon-resolver` 2). No action is needed; stored records, commits and the firehose are unchanged. A project that also depends on `@atcute` packages directly installs a single copy of each when it uses these majors.

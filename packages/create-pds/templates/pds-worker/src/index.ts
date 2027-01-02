@@ -5,4 +5,4 @@ export {
 	TenantDirectoryDurableObject,
 	SpaceDurableObject,
 	SpaceIndexDurableObject,
-} from "@getcirrus/pds";
+} from "@gethaven/pds";

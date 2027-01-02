@@ -22,7 +22,7 @@ import {
 	requireFullSession,
 	requireScope,
 } from "../middleware/auth";
-import { parseScope, ScopeParseError } from "@getcirrus/oauth-provider";
+import { parseScope, ScopeParseError } from "@gethaven/oauth-provider";
 import {
 	generateBackupCodes,
 	generateTotpSecret,
@@ -838,7 +838,7 @@ export async function requestEmailUpdate(
 		c.env,
 		email,
 		"Confirm your email address",
-		`Use this link or code to confirm ${email} for your Cirrus account.\n\n${link}\n\nCode: ${token}\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this email.`,
+		`Use this link or code to confirm ${email} for your Haven account.\n\n${link}\n\nCode: ${token}\n\nThis link expires in 30 minutes. If you did not request this, you can ignore this email.`,
 		{
 			kicker: "Email verification",
 			cta: { label: "Confirm email", url: link },
@@ -883,7 +883,7 @@ export async function requestEmailConfirmation(
 		c.env,
 		email,
 		"Confirm your email address",
-		`Confirm ${email} for your Cirrus account with this link or code.\n\n${link}\n\nCode: ${token}\n\nThis link expires in 30 minutes.`,
+		`Confirm ${email} for your Haven account with this link or code.\n\n${link}\n\nCode: ${token}\n\nThis link expires in 30 minutes.`,
 		{
 			kicker: "Email verification",
 			cta: { label: "Confirm email", url: link },
@@ -1100,7 +1100,7 @@ export async function listAppPasswords(
  * List invite codes for the account.
  * com.atproto.server.getAccountInviteCodes
  *
- * Cirrus is single-user with `inviteCodeRequired: false` in describeServer,
+ * Haven is single-user with `inviteCodeRequired: false` in describeServer,
  * so there are no invite codes to list.
  */
 export async function getAccountInviteCodes(

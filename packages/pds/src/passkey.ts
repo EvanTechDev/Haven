@@ -1,5 +1,5 @@
 /**
- * Passkey (WebAuthn) support for Cirrus PDS
+ * Passkey (WebAuthn) support for Haven PDS
  *
  * Handles passkey registration and authentication using the @simplewebauthn/server library.
  * Uses a CLI-driven flow where:
@@ -112,7 +112,7 @@ export async function initPasskeyRegistration(
 	// Generate WebAuthn registration options
 	// We need to generate a challenge here so it's available when the user visits the URL
 	const options = await generateRegistrationOptions({
-		rpName: "Cirrus PDS",
+		rpName: "Haven PDS",
 		rpID: pdsHostname,
 		userName: did,
 		userDisplayName: name || did,
@@ -151,30 +151,19 @@ export async function getRegistrationOptions(
 	did: string,
 	token: string,
 ): Promise<PublicKeyCredentialCreationOptionsJSON | null> {
-	// Look up the token to get the challenge (but don't consume yet)
-	// We need to re-consume on verification
-	const storage = await accountDO.account().consumePasskeyToken(token);
+	// Peek at the token without consuming or extending its expiry; it is
+	// consumed only when the registration ceremony completes.
+	const storage = await accountDO.account().peekPasskeyToken(token);
 	if (!storage) {
 		return null;
 	}
-
-	// Re-save the token so it can be consumed during verification
-	// (tokens are single-use, so we need to save it again)
-	await accountDO
-		.account()
-		.savePasskeyToken(
-			token,
-			storage.challenge,
-			Date.now() + TOKEN_TTL_MS,
-			storage.name ?? undefined,
-		);
 
 	// Get existing passkeys to exclude them
 	const existingPasskeys = await accountDO.account().listPasskeys();
 
 	// Generate fresh options with the stored challenge
 	const options = await generateRegistrationOptions({
-		rpName: "Cirrus PDS",
+		rpName: "Haven PDS",
 		rpID: pdsHostname,
 		userName: did,
 		userDisplayName: did,

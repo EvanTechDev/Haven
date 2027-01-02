@@ -11,8 +11,8 @@ import type {
 	ProjectDependency,
 } from "./types.js";
 
-export const PDS_PACKAGE = "@getcirrus/pds";
-const CIRRUS_SCOPE = "@getcirrus/";
+export const PDS_PACKAGE = "@gethaven/pds";
+const CIRRUS_SCOPE = "@gethaven/";
 
 export interface ProjectPackage {
 	[key: string]: unknown;
@@ -32,7 +32,7 @@ export interface ProjectState {
 	packageJson: ProjectPackage;
 	packageManager: PackageManager;
 	dependencies: ProjectDependency[];
-	/** Installed versions of the Cirrus packages that `@getcirrus/pds` depends on, as it resolves them. */
+	/** Installed versions of the Haven packages that `@gethaven/pds` depends on, as it resolves them. */
 	transitive: Record<string, string>;
 	/** `PDS_HOSTNAME` from the wrangler config. */
 	pdsHostname?: string;

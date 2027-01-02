@@ -2,8 +2,8 @@
 
 - Status: Draft
 - Date: 2026-08-29
-- Depends on: `@getcirrus/spaces` (the engine), the spaces alpha deps pinned there
-- Scope: a new deployable, `@getcirrus/space-host` — a dedicated space authority with no account attached. Realises S9 from [the spaces spec](../in-progress/spaces-spec.md).
+- Depends on: `@gethaven/spaces` (the engine), the spaces alpha deps pinned there
+- Scope: a new deployable, `@gethaven/space-host` — a dedicated space authority with no account attached. Realises S9 from [the spaces spec](../in-progress/spaces-spec.md).
 
 ## Summary
 
@@ -80,7 +80,7 @@ Same schema-version refusal and reset semantics as Cirrus, simpler: there is no 
 
 ## Package layout
 
-- **`@getcirrus/space-host`** — the Worker: DID document, admin API, admin-auth verification, the bundled management SPA, host adapter for `createSpaceRoutes`. No engine changes required for the single-tenant cut.
+- **`@gethaven/space-host`** — the Worker: DID document, admin API, admin-auth verification, the bundled management SPA, host adapter for `createSpaceRoutes`. No engine changes required for the single-tenant cut.
 - **`space-host` CLI** — bundled bin, mirroring `pds spaces` (create, delete, members, export, reset, status) plus init/secrets scaffolding.
 - **`create-space-host`** — scaffold, once the shape settles.
 

@@ -82,6 +82,7 @@ export async function promoteStagedBlobToSpace(
 		await bucket.put(destKey, staged.body, {
 			httpMetadata: staged.httpMetadata,
 		});
+		await bucket.delete(stagedBlobKey(did, cid)).catch(() => {});
 		return true;
 	}
 	const plaintext = new Uint8Array(await staged.arrayBuffer());
@@ -103,6 +104,7 @@ export async function promoteStagedBlobToSpace(
 			"plaintext-size": String(plaintext.byteLength),
 		},
 	});
+	await bucket.delete(stagedBlobKey(did, cid)).catch(() => {});
 	return true;
 }
 

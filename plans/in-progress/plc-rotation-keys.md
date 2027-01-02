@@ -119,7 +119,7 @@ Every operation keeps `services`, `verificationMethods` and `alsoKnownAs` from t
 - Root `README.md` Key Safety: the "If You've Lost Your Key" section should explain that the Cirrus signing key is also a rotation key, so losing it leaves the recovery key as the only way to update the DID.
 - `plans/complete/migration-wizard.md`: note rotation key handling in the identity step.
 - Docs site: `pds rotation-keys` and the rotation key steps of `pds identity` in `reference/pds-cli.md`, a "Rotation keys" section in `concepts/identity.md`, and the running-PDS recovery path in `guides/back-up-signing-key.md`.
-- Changeset, `@getcirrus/pds` minor, describing the user-visible change: migration now gives your PDS control of your identity and offers a recovery key; existing accounts can run `pds rotation-keys`; leaving Cirrus reports a clear error instead of a PLC rejection.
+- Changeset, `@gethaven/pds` minor, describing the user-visible change: migration now gives your PDS control of your identity and offers a recovery key; existing accounts can run `pds rotation-keys`; leaving Cirrus reports a clear error instead of a PLC rejection.
 
 ## Implementation notes
 
@@ -158,7 +158,7 @@ PLC operations are permanent, so manual testing uses throwaway did:plc accounts,
 - Migrating out to npmx.social: the operation was signed by the Cirrus key and kept the user's recovery key.
 - `rotationtest2.bsky.social`, migrated with the released 0.19.0 CLI, kept only bsky.social's keys (the bug). `pds rotation-keys` with "My previous PDS" (found from the audit log) fixed it to `[recovery, cirrus]`, signed by bsky.social's key while the old account was still active.
 
-Found along the way, outside this work: `create-pds` 0.1.0 doesn't export the Spaces Durable Objects (fixed on main in #248, unreleased), fresh installs of 0.19.0 float the `@atproto` spaces alphas to the 2026-11-17 builds and fail to build, and preview publishing had stopped (Node 27 alpha) and didn't publish `@getcirrus/spaces`.
+Found along the way, outside this work: `create-pds` 0.1.0 doesn't export the Spaces Durable Objects (fixed on main in #248, unreleased), fresh installs of 0.19.0 float the `@atproto` spaces alphas to the 2026-11-17 builds and fail to build, and preview publishing had stopped (Node 27 alpha) and didn't publish `@gethaven/spaces`.
 
 **Not tested live:**
 

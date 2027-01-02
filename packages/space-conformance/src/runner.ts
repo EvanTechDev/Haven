@@ -139,7 +139,7 @@ export async function runChecks(options: RunOptions): Promise<RunReport> {
 
 	return {
 		suite: {
-			name: "@getcirrus/space-conformance",
+			name: "@gethaven/space-conformance",
 			version: options.suiteVersion,
 		},
 		alphaBuild: options.alphaBuild,

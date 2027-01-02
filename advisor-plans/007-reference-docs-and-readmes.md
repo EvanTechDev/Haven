@@ -22,7 +22,7 @@ The public documentation and READMEs contradict the implementation in ways that 
 - The only multi-tenant operations guide (`docs/src/content/docs/operate/multi-tenant.md`) is entirely Chinese on an English Starlight site, uses pnpm/corepack commands, and says did:web tenants, multi-tenant firehose aggregation, and per-tenant Spaces are unsupported—all implemented per code and `plans/in-progress/multi-tenant-pds.md`.
 - `project/status.md` and `packages/pds/README.md` repeat stale exclusions; the PDS README manual-install snippets show only two exports and the `ACCOUNT` binding, missing the four exports/bindings/migrations needed by the current template; CLI reference omits newer commands.
 - Generated template README omits many vars present in its own wrangler template.
-- Published packages `@getcirrus/spaces` and `@getcirrus/space-conformance` have no package-root README (empty npm pages); root README package table omits spaces, space-conformance, upgrade-pds, and apps/check.
+- Published packages `@gethaven/spaces` and `@gethaven/space-conformance` have no package-root README (empty npm pages); root README package table omits spaces, space-conformance, upgrade-pds, and apps/check.
 - Deploy checklist tells users a CAR export is a complete backup, but `sync.getRepo` only contains repository blocks, not R2 blobs (backup/restore tooling is plan 013; at minimum fix the misleading claim/link).
 
 ## Current state
@@ -123,9 +123,9 @@ Template `packages/create-pds/templates/pds-worker/README.md`:
 
 ### 6. Root README and package READMEs
 
-- Root `README.md` package table add `@getcirrus/spaces`, `@getcirrus/space-conformance`, `upgrade-pds`, and mention `apps/check` verifier (`check.cirrus.earth`) with one-line descriptions/links (verifier docs detail in plan 014; link to its source or hosted URL carefully).
-- Add `packages/spaces/README.md`: what it is (Spaces engine on Durable Objects, beta/alpha caveats access-control only no confidentiality-at-rest/no multi-account if accurate), install (`bun add @getcirrus/spaces`), public exports (read `src/index.ts`), host contract/config essentials, links to docs (`docs/.../spaces.md` or `guides/spaces.md` — verify existing path) and space-conformance, development/test commands. Keep concise; no huge inline API dump.
-- Add `packages/space-conformance/README.md`: what it verifies, install/CLI usage (`bunx @getcirrus/space-conformance` or exact bin from package.json), options/exit codes from source/CLI, programmatic exports if any, link to space-conformance-matrix/docs. Inspect `package.json` bin/exports and source before documenting.
+- Root `README.md` package table add `@gethaven/spaces`, `@gethaven/space-conformance`, `upgrade-pds`, and mention `apps/check` verifier (`check.cirrus.earth`) with one-line descriptions/links (verifier docs detail in plan 014; link to its source or hosted URL carefully).
+- Add `packages/spaces/README.md`: what it is (Spaces engine on Durable Objects, beta/alpha caveats access-control only no confidentiality-at-rest/no multi-account if accurate), install (`bun add @gethaven/spaces`), public exports (read `src/index.ts`), host contract/config essentials, links to docs (`docs/.../spaces.md` or `guides/spaces.md` — verify existing path) and space-conformance, development/test commands. Keep concise; no huge inline API dump.
+- Add `packages/space-conformance/README.md`: what it verifies, install/CLI usage (`bunx @gethaven/space-conformance` or exact bin from package.json), options/exit codes from source/CLI, programmatic exports if any, link to space-conformance-matrix/docs. Inspect `package.json` bin/exports and source before documenting.
 - Optionally update `packages/space-conformance/package.json` `files` to include README? npm usually includes README automatically even if files only lists dist/lexicons; verify npm behavior—README is always included, but adding `"README.md"` to files is harmless if desired. Same for spaces. Do not change package contents unnecessarily.
 
 **Verify:** markdown links resolve to existing files/URLs; package READMEs mention actual exports/bins verified by reading source/package.json.
@@ -138,7 +138,7 @@ In `docs/src/content/docs/operate/deploy-checklist.md:59-65`, change wording: `s
 
 ### 8. Docs build verification
 
-Run docs site build/check using its package scripts (inspect `docs/package.json`; typically `bun run --filter @getcirrus/docs build`? Package name may differ; run in `docs` with its installed deps). If docs deps missing and `bun install` at root installs workspace docs (workspaces include docs), run `bun install` / `bun run --filter ... build`. If Astro build requires network/unsupported locally, run any available `astro check`/markdown link checks and report limitation. Ensure no broken internal links/Astro errors from edited files.
+Run docs site build/check using its package scripts (inspect `docs/package.json`; typically `bun run --filter @gethaven/docs build`? Package name may differ; run in `docs` with its installed deps). If docs deps missing and `bun install` at root installs workspace docs (workspaces include docs), run `bun install` / `bun run --filter ... build`. If Astro build requires network/unsupported locally, run any available `astro check`/markdown link checks and report limitation. Ensure no broken internal links/Astro errors from edited files.
 
 ## Test plan
 

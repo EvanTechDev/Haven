@@ -1,7 +1,7 @@
 # Granular OAuth Permissions
 
 **Status:** ✅ Complete (Phase 1 + Phase 2)
-**Packages:** `@getcirrus/oauth-provider`, `@getcirrus/pds`
+**Packages:** `@gethaven/oauth-provider`, `@gethaven/pds`
 
 ## Goal
 

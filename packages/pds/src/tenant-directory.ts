@@ -3,7 +3,7 @@ import type { PDSEnv } from "./types";
 import { Sequencer } from "./repo/sequencer";
 import { Firehose } from "./repo/firehose";
 import { SqliteOAuthStorage } from "./oauth-storage";
-import type { ClientMetadata, PARData } from "@getcirrus/oauth-provider";
+import type { ClientMetadata, PARData } from "@gethaven/oauth-provider";
 
 export interface TenantConfig {
 	did: string;
@@ -24,7 +24,12 @@ export interface TenantRecord {
 
 /** What an indexed token is, for routing and later pruning. */
 export type TenantTokenKind =
-	"oauth-access" | "oauth-refresh" | "oauth-code" | "passkey" | "auth-token";
+	| "oauth-access"
+	| "oauth-refresh"
+	| "oauth-code"
+	| "passkey"
+	| "auth-token"
+	| "email-token";
 
 export interface TenantTokenIndexEntry {
 	tokenHash: string;
@@ -631,6 +636,78 @@ export class TenantDirectoryDurableObject extends DurableObject<PDSEnv> {
 
 	async getAccountAny(identifier: string): Promise<TenantRecord | null> {
 		return this.readAccount(identifier, false);
+	}
+
+	async getAccountProfile(identifier: string): Promise<{
+		did: string;
+		handle: string;
+		email: string | null;
+		enabled: boolean;
+	} | null> {
+		this.initSchema();
+		const normalized = identifier.toLowerCase();
+		const row = this.ctx.storage.sql
+			.exec(
+				`SELECT did, handle, email, enabled FROM tenant_accounts
+				 WHERE did = ? OR handle = ? OR email = ? LIMIT 1`,
+				identifier,
+				normalized,
+				normalized,
+			)
+			.toArray()[0];
+		if (!row) return null;
+		return {
+			did: row.did as string,
+			handle: row.handle as string,
+			email: (row.email as string | null) ?? null,
+			enabled: (row.enabled as number) === 1,
+		};
+	}
+
+	async searchAccounts(
+		query: string,
+		limit: number,
+		cursor?: string,
+	): Promise<{
+		accounts: Array<{
+			did: string;
+			handle: string;
+			email: string | null;
+			enabled: boolean;
+		}>;
+		nextCursor?: string;
+	}> {
+		this.initSchema();
+		const q = query.toLowerCase();
+		const rows = this.ctx.storage.sql
+			.exec(
+				`SELECT did, handle, email, enabled FROM tenant_accounts
+				 WHERE (? = '' OR instr(lower(did), ?) > 0
+				   OR instr(lower(handle), ?) > 0 OR instr(lower(coalesce(email, '')), ?) > 0)
+				   AND (? IS NULL OR did > ?)
+				 ORDER BY did ASC LIMIT ?`,
+				q,
+				q,
+				q,
+				q,
+				cursor ?? null,
+				cursor ?? "",
+				limit + 1,
+			)
+			.toArray();
+		const hasMore = rows.length > limit;
+		const page = rows.slice(0, limit).map((row) => ({
+			did: row.did as string,
+			handle: row.handle as string,
+			email: (row.email as string | null) ?? null,
+			enabled: (row.enabled as number) === 1,
+		}));
+		return {
+			accounts: page,
+			...(hasMore && page.length > 0
+				? { nextCursor: page[page.length - 1]!.did }
+				: {}),
+		};
 	}
 
 	private readAccount(

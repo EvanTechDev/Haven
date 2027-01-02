@@ -598,6 +598,25 @@ export class AccountStore extends RpcTarget {
 		return rows.length > 0;
 	}
 
+	peekPasskeyToken(
+		token: string,
+	): { challenge: string; name: string | null } | null {
+		const rows = this.sql
+			.exec(
+				`SELECT challenge, expires_at, name FROM passkey_tokens WHERE token = ?`,
+				token,
+			)
+			.toArray();
+		if (rows.length === 0) return null;
+		const row = rows[0]!;
+		const expiresAt = row.expires_at as number;
+		if (Date.now() > expiresAt) return null;
+		return {
+			challenge: row.challenge as string,
+			name: (row.name as string) ?? null,
+		};
+	}
+
 	consumePasskeyToken(
 		token: string,
 	): { challenge: string; name: string | null } | null {

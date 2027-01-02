@@ -1,10 +1,11 @@
 <div align="center">
     <h1>☁️</h1>
-    <h1><samp>CIRRUS</samp></h1>
+    <h1><samp>HAVEN</samp></h1>
+    <p><em>Powered by <a href="https://github.com/ascorbic/cirrus">Cirrus</a></em></p>
 	<p><em>The lightest PDS in the Atmosphere</em></p>
 </div>
 
-Cirrus is a [AT Protocol](https://atproto.com) Personal Data Server (PDS) that runs on Cloudflare Workers. Single-user is the default deployment; an experimental invite-managed multi-tenant mode is opt-in. Named for the highest, lightest clouds in a blue sky – fitting for a Bluesky server running on Cloudflare.
+Haven is a [AT Protocol](https://atproto.com) Personal Data Server (PDS) that runs on Cloudflare Workers. Single-user is the default deployment; an experimental invite-managed multi-tenant mode is opt-in. Named for the highest, lightest clouds in a blue sky – fitting for a Bluesky server running on Cloudflare. Powered by [Cirrus](https://github.com/ascorbic/cirrus).
 
 Host your own Bluesky identity with minimal infrastructure.
 
@@ -51,14 +52,14 @@ npm run dev
 ### 1. Install the package
 
 ```bash
-npm install @getcirrus/pds
+npm install @gethaven/pds
 ```
 
 ### 2. Create a worker entry point
 
 ```typescript
 // src/index.ts
-export { default, AccountDurableObject } from "@getcirrus/pds";
+export { default, AccountDurableObject } from "@gethaven/pds";
 ```
 
 ### 3. Configure wrangler.jsonc
@@ -421,7 +422,7 @@ The PDS uses environment variables for configuration. Public values go in `wrang
 
 ### Data Placement
 
-Cirrus supports Cloudflare's Durable Object [data placement features](https://developers.cloudflare.com/durable-objects/reference/data-location/) for users who need control over where their data is stored. By default a durable object is created near to the first location it is accessed from. This is likely to be correct for most users. However, if you have specific data residency requirements, you can set the `DATA_LOCATION` environment variable to control where your Durable Object is placed. This only affects the location of the Durable Object instance that stores your PDS data. ATProto data is globally distributed via relays, so this does not limit access to your data from other regions.
+Haven supports Cloudflare's Durable Object [data placement features](https://developers.cloudflare.com/durable-objects/reference/data-location/) for users who need control over where their data is stored. By default a durable object is created near to the first location it is accessed from. This is likely to be correct for most users. However, if you have specific data residency requirements, you can set the `DATA_LOCATION` environment variable to control where your Durable Object is placed. This only affects the location of the Durable Object instance that stores your PDS data. ATProto data is globally distributed via relays, so this does not limit access to your data from other regions.
 
 > [!WARNING]
 > Once a Durable Object is created, its location cannot be changed. Therefore, you should set `DATA_LOCATION` before the first deployment of your PDS. Changing this value after deployment will break your installation, as existing data will not be migrated.
@@ -526,7 +527,7 @@ The PDS includes a complete OAuth 2.1 provider for "Login with Bluesky":
 
 **Passkey support:** The authorization page supports passwordless login via passkeys (WebAuthn). If the user has registered passkeys, a "Sign in with Passkey" button appears. This works across devices – scan a QR code from your phone to authenticate on a desktop.
 
-See the [@getcirrus/oauth-provider](../oauth-provider/) package for implementation details.
+See the [@gethaven/oauth-provider](../oauth-provider/) package for implementation details.
 
 ## Deploying to Production
 

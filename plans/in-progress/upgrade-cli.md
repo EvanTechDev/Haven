@@ -9,7 +9,7 @@
 
 `npx upgrade-pds@latest`, run in a Cirrus project, does two things:
 
-1. Bumps the project's direct `@getcirrus/*` dependencies to an npm dist-tag and installs them.
+1. Bumps the project's direct `@gethaven/*` dependencies to an npm dist-tag and installs them.
 2. Writes `.cirrus/UPGRADE.md`, a work order containing every authored release entry the upgrade crosses, a pointer to the reference project for the target version, and the build, deploy and verify commands.
 
 It does not edit `wrangler.jsonc` or the worker entry, set secrets, or deploy. The work order is the handoff to a coding agent or the project owner.
@@ -34,7 +34,7 @@ Dropped:
 
 ## What is different
 
-**Transitive Cirrus packages.** A project depends on `@getcirrus/pds` only. `@getcirrus/oauth-provider` and `@getcirrus/spaces` arrive through it, and the PDS changelog records their changes as bare `Updated dependencies` lines. The from versions are read from `node_modules`, beside the installed `@getcirrus/pds`. The to versions come from the `dependencies` of the target `@getcirrus/pds` release on the registry (`workspace:*` publishes as an exact version). Those packages' changelog ranges are fetched too.
+**Transitive Cirrus packages.** A project depends on `@gethaven/pds` only. `@gethaven/oauth-provider` and `@gethaven/spaces` arrive through it, and the PDS changelog records their changes as bare `Updated dependencies` lines. The from versions are read from `node_modules`, beside the installed `@gethaven/pds`. The to versions come from the `dependencies` of the target `@gethaven/pds` release on the registry (`workspace:*` publishes as an exact version). Those packages' changelog ranges are fetched too.
 
 **Reference project link.** The work order links to `packages/create-pds/templates/pds-worker` at the target release tag, and tells the agent to compare the project's `wrangler.jsonc`, worker entry and `vite.config.ts` against it when a release entry mentions project configuration. The updater does not fetch or diff the template.
 
@@ -65,7 +65,7 @@ With no structured layer, an entry that omits a required project change is a bro
 src/
   index.ts      citty command, clack prompts, plan → confirm → apply
   project.ts    root discovery, package manager, installed versions, install
-  registry.ts   dist-tag and version metadata, transitive @getcirrus deps
+  registry.ts   dist-tag and version metadata, transitive @gethaven deps
   changelog.ts  fetch, parse, range, dedupe
   plan.ts       assemble UpgradePlan
   guide.ts      render UPGRADE.md
@@ -83,8 +83,8 @@ The generic modules are ported from upgrade-emdash by copy.
 
 Done:
 
-- `packages/upgrade-pds`: project discovery, registry resolution, changelog ranges including the Cirrus packages installed through `@getcirrus/pds`, the plan, the work order, and the CLI. Unit tests use temp-dir projects and a stub `fetch`.
-- Run by hand against a real npm project on `@getcirrus/pds@0.17.1`: `--dry-run`, then `--yes`, moved it to 0.19.0 and wrote the work order with the pds, oauth-provider and spaces entries.
+- `packages/upgrade-pds`: project discovery, registry resolution, changelog ranges including the Cirrus packages installed through `@gethaven/pds`, the plan, the work order, and the CLI. Unit tests use temp-dir projects and a stub `fetch`.
+- Run by hand against a real npm project on `@gethaven/pds@0.17.1`: `--dry-run`, then `--yes`, moved it to 0.19.0 and wrote the work order with the pds, oauth-provider and spaces entries.
 - The 0.19.0 entry in `packages/pds/CHANGELOG.md` now carries the project changes. The data placement entry (#104) needed no correction: existing projects need no change for it.
 - The changeset rule in `CLAUDE.md` (`AGENTS.md` is a symlink to it).
 - `guides/update.md`, the template README, the package README, changesets.
@@ -98,10 +98,10 @@ Implementation notes:
 - SIGINT is held during the install so an interrupted package manager goes through the restore path.
 - pnpm installs run with `--no-frozen-lockfile` and Yarn with `YARN_ENABLE_IMMUTABLE_INSTALLS=false`, because `CI=true` otherwise rejects the changed lockfile.
 - A parent directory's lockfile counts only when that directory is a workspace root (`pnpm-workspace.yaml`, or a `package.json` with `workspaces`).
-- `--from <version>` starts the `@getcirrus/pds` range at an earlier version, for projects bumped by hand or missing their work order. The transitive from-versions for that case come from the registry entry for that pds release, since `node_modules` already holds the new ones. With nothing to install, it writes the work order only. It also replaces a `workspace:`, `link:`, `file:`, `portal:` or bare-path `@getcirrus/pds` with a caret range on the npm release, since the version given stands in for the local copy's.
+- `--from <version>` starts the `@gethaven/pds` range at an earlier version, for projects bumped by hand or missing their work order. The transitive from-versions for that case come from the registry entry for that pds release, since `node_modules` already holds the new ones. With nothing to install, it writes the work order only. It also replaces a `workspace:`, `link:`, `file:`, `portal:` or bare-path `@gethaven/pds` with a caret range on the npm release, since the version given stands in for the local copy's.
 - The updater writes `.cirrus/.gitignore` containing `*` beside the work order, unless one is already there, so no project needs a `.gitignore` change.
 - The deployed version is read from `https://<PDS_HOSTNAME>/xrpc/_health`. When it is older than the installed npm release and `--from` is not given, the release entries start from it. Found necessary on a production run: `package.json` there was a `link:` in the working copy and `^0.7.0` in git, neither of which said what was deployed.
-- With the deployed version known, a `link:`, `file:`, `portal:` or bare-path `@getcirrus/pds` is replaced with the npm release without `--from`. `workspace:` still needs `--from`, so a monorepo that develops Cirrus is not rewritten by a plain run.
+- With the deployed version known, a `link:`, `file:`, `portal:` or bare-path `@gethaven/pds` is replaced with the npm release without `--from`. `workspace:` still needs `--from`, so a monorepo that develops Cirrus is not rewritten by a plain run.
 - Entries are sorted by package (direct, then transitive) and oldest release first, and the work order groups them under a heading per release.
 - When the entries start from a version other than the installed one, the package list says so on both the direct and the transitive lines.
 - A coding agent, detected with `am-i-vibing`, is never prompted. Without `--yes` it gets the plan, exit status 1, and instructions that include the exact command to apply it. After applying, it is told to read and follow the work order and not to deploy unasked.

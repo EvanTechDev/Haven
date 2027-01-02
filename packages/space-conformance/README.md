@@ -1,11 +1,11 @@
-# @getcirrus/space-conformance
+# @gethaven/space-conformance
 
 Black-box conformance suite and CLI for Atproto Spaces implementations. It exercises space discovery, credentials, sync, membership, writes and policy behavior against any compatible host, and can be embedded in tests via the exported library API.
 
 ## Install
 
 ```bash
-bun add -d @getcirrus/space-conformance
+bun add -d @gethaven/space-conformance
 ```
 
 ## CLI
@@ -19,8 +19,8 @@ The package exposes its CLI as `space-conformance` and ships its probe lexicons 
 ## Library
 
 ```ts
-import {} from /* suite exports */ "@getcirrus/space-conformance";
-import {} from /* full suite */ "@getcirrus/space-conformance/full";
+import {} from /* suite exports */ "@gethaven/space-conformance";
+import {} from /* full suite */ "@gethaven/space-conformance/full";
 ```
 
 ## Scripts
@@ -34,6 +34,6 @@ bun run vendor-lexicons
 
 ## Related
 
-- [`@getcirrus/spaces`](../spaces/)
-- [`@getcirrus/pds`](../pds/)
-- Cirrus docs: `docs/src/content/docs/concepts/spaces.md`
+- [`@gethaven/spaces`](../spaces/)
+- [`@gethaven/pds`](../pds/)
+- Haven docs: `docs/src/content/docs/concepts/spaces.md`

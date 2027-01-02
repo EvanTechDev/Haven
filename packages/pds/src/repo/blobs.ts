@@ -196,6 +196,7 @@ export class BlobStore {
 		await this.r2.put(destKey, staged.body, {
 			httpMetadata: staged.httpMetadata,
 		});
+		await this.r2.delete(stagedBlobKey(this.did, cid)).catch(() => {});
 	}
 
 	/**

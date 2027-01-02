@@ -1023,39 +1023,42 @@ export class ATProtoOAuthProvider {
 			return oauthError("invalid_request", "Missing refresh_token parameter");
 		}
 
-		// Authenticate client if client_id is provided
-		if (params.client_id) {
-			try {
-				await authenticateClient(
-					params,
-					async (clientId) => {
-						if (this.clientResolver) {
-							try {
-								return await this.clientResolver.resolveClient(clientId);
-							} catch {
-								return null;
-							}
+		if (!params.client_id) {
+			return oauthError("invalid_request", "Missing client_id parameter");
+		}
+
+		// Every refresh grant is bound to a client (RFC 6749 §6); always
+		// authenticate, including public clients (method "none").
+		try {
+			await authenticateClient(
+				params,
+				async (clientId) => {
+					if (this.clientResolver) {
+						try {
+							return await this.clientResolver.resolveClient(clientId);
+						} catch {
+							return null;
 						}
-						return this.storage.getClient(clientId);
-					},
-					{
-						tokenEndpoint: `${this.issuer}/oauth/token`,
-						issuer: this.issuer,
-						checkJti: async (jti) => this.storage.checkAndSaveNonce(jti),
-					},
-				);
-			} catch (e) {
-				if (e instanceof ClientAuthError) {
-					return oauthError(e.code, e.message);
-				}
-				return oauthError("invalid_client", "Client authentication failed");
+					}
+					return this.storage.getClient(clientId);
+				},
+				{
+					tokenEndpoint: `${this.issuer}/oauth/token`,
+					issuer: this.issuer,
+					checkJti: async (jti) => this.storage.checkAndSaveNonce(jti),
+				},
+			);
+		} catch (e) {
+			if (e instanceof ClientAuthError) {
+				return oauthError(e.code, e.message);
 			}
+			return oauthError("invalid_client", "Client authentication failed");
 		}
 
 		// Peek for client/DPoP checks; the rotation itself is atomic.
 		const existingData = await this.storage.getTokenByRefresh(refreshToken);
 		if (existingData) {
-			if (params.client_id && params.client_id !== existingData.clientId) {
+			if (params.client_id !== existingData.clientId) {
 				return oauthError("invalid_grant", "client_id mismatch");
 			}
 			if (existingData.dpopJkt) {
@@ -1184,7 +1187,7 @@ export class ATProtoOAuthProvider {
 	/**
 	 * Handle JWKS request (GET /oauth/jwks)
 	 *
-	 * Cirrus signs access tokens with HS256 (symmetric secret), so there are no
+	 * Haven signs access tokens with HS256 (symmetric secret), so there are no
 	 * public keys to publish for token verification. The endpoint exists for
 	 * ecosystem compatibility — RFC 8414 marks `jwks_uri` as RECOMMENDED and
 	 * some OAuth clients fetch it unconditionally during discovery.
